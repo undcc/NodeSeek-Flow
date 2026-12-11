@@ -6,7 +6,7 @@ import {editorLayout} from './appearance-editor-layout.mjs';
 import {replyDock} from './appearance-reply-dock.mjs';
 import {quickNavigation} from './quick-navigation.mjs';
 import {contentDisclosure} from './appearance-disclosure.mjs';
-import {appearanceParsed} from './appearance-startup.mjs';
+import {appearanceParsed,appearanceNavigation} from './appearance-startup.mjs';
 // Move nodes without cloning to preserve native events and permissions.
 export const COMMUNITY_SERVICES = Object.freeze([
   {url:'https://seek.li/',name:'Seek.li',description:'社区邮箱',glyph:'mail',tone:'orange'},
@@ -27,8 +27,8 @@ export function flowIcon(doc,name){
   const svg=doc.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.7');svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');svg.setAttribute('aria-hidden','true');
   const path=doc.createElementNS(svg.namespaceURI,'path');path.setAttribute('d',paths[name]||paths.sliders);svg.append(path);return svg;
 }
-export function appearanceDOM(doc,{quickNavigationOptions}={}){
-  let nav=null,rail=null,services=null,listCard=null,breadcrumb=null;
+export function appearanceDOM(doc,{quickNavigationOptions,navigation=appearanceNavigation(doc)}={}){
+  let services=null,listCard=null,breadcrumb=null;
   const accountTools=new Set(),composeIcons=new Set(),accessible=new Map(),navHints=new Map();
   const notifications=notificationAppearance(doc),conversation=messageDialog(doc);
   const disclosure=contentDisclosure(doc),tools=postTools(doc),dock=replyDock(doc),writing=editorLayout(doc),quickNav=quickNavigation(doc,quickNavigationOptions);
@@ -163,7 +163,7 @@ export function appearanceDOM(doc,{quickNavigationOptions}={}){
       const first=comments?.querySelector('.nsk-pager');
       if(first&&!first.previousElementSibling?.matches('.comments')&&!first.closest('.content-item')){const holder=first.parentElement===comments?first:first.parentElement;if([...comments.children].indexOf(holder)<[...comments.children].indexOf(comments.querySelector('.comments')))mark(holder,'flow-replies-pager');}
       discussionLayoutState(comments);
-      const post=doc.querySelector('.nsk-post');if(post&&!post.querySelector('.content-item'))mark(post,'flow-title-only');
+      const post=doc.querySelector('.nsk-post');if(post&&!post.querySelector('.content-item'))mark(post,'flow-title-only');else if(post&&classes.get(post)?.has('flow-title-only'))post.classList.remove('flow-title-only');
     }
   }
   function syncBreadcrumb(){
@@ -221,20 +221,7 @@ export function appearanceDOM(doc,{quickNavigationOptions}={}){
     for(const node of surfaces)if(!wanted.has(node)){node.classList.remove('flow-fallback-surface');surfaces.delete(node);}
     for(const node of wanted){mark(node,'flow-fallback-surface');surfaces.add(node);}
   }
-  function syncNavigation(body,right){
-    if(!body)return;
-    if(nav&&!nav.isConnected){restore(nav);nav.querySelector('.flow-all-category')?.remove();nav=null;rail?.remove();rail=null;}
-    // A site route update may replace the original sidebar. Discard only orphaned adapters.
-    if(nav&&moves.has(nav)&&!moves.get(nav).isConnected){nav.remove();moves.delete(nav);nav=null;}
-    if(!nav){nav=[right?.querySelector('.category-list'),doc.querySelector('#nsk-left-panel-container .category-list')].find(n=>appearanceParsed(n));if(nav){mark(nav,'flow-categories');const ul=nav.querySelector('ul');if(ul){const li=owned('li','flow-all-category'),a=doc.createElement('a');a.href='/';a.textContent='全部';li.append(a);ul.prepend(li);}}}
-    if(nav){
-      if(!rail?.isConnected){rail=owned('aside','flow-category-rail');rail.setAttribute('aria-label','分类导航');body.prepend(rail);}move(nav,rail);
-      for(const other of doc.querySelectorAll('#nsk-left-panel-container .category-list,#nsk-right-panel-container .category-list'))if(other!==nav)mark(other,'flow-duplicate-nav');
-      const categoryPath=breadcrumb?new URL(breadcrumb.lastElementChild.href).pathname:doc.location.pathname;
-      for(const a of nav.querySelectorAll('a')){const active=new URL(a.href).pathname===categoryPath; a.classList.toggle('flow-selected',active);}
-      for(const a of doc.querySelectorAll('#nsk-head .nav-menu a[href^="/categories/"]'))mark(a.closest('li')||a,'flow-duplicate-nav');
-    }
-  }
+  function syncNavigation(){navigation.sync(breadcrumb?new URL(breadcrumb.lastElementChild.href).pathname:undefined);}
   function syncList(main){
     // A closed main column can be wrapped while the sidebar/frame still parses.
     if(!main||!appearanceParsed(main))return;
@@ -309,10 +296,9 @@ export function appearanceDOM(doc,{quickNavigationOptions}={}){
     for(const [node]of [...moves].reverse())restore(node);
     for(const [link,{original}]of decorations){link.replaceChildren(...original);}decorations.clear();
     for(const [node,names]of classes)for(const name of names)node.classList.remove(name);classes.clear();
-    nav?.querySelectorAll('.flow-selected').forEach(a=>a.classList.remove('flow-selected'));
-    nav?.querySelector('.flow-all-category')?.remove();rail?.remove();services?.remove();listCard?.remove();
+    navigation.reset();services?.remove();listCard?.remove();
     for(const container of doc.querySelectorAll('.comment-container'))discussionLayoutState(container);
-    nav=null;rail=null;services=null;listCard=null;
+    services=null;listCard=null;
   }
   return {sync,prime,reset};
 }

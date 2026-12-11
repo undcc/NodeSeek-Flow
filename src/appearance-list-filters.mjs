@@ -63,6 +63,7 @@ export function appearanceListFilters(doc,{api,accountOf,topLevel=doc.defaultVie
  }
  function prepareCarousels(){
   carouselObserver.disconnect();
+  const filtering=state.blockedPosts.length>0||state.keywordEnabled&&!temporary&&matchers.length>0;
   for(const [wrap,c]of carousels)if(!wrap.isConnected){restoreCarouselHeight(wrap,c);carousels.delete(wrap);}
   for(const wrap of doc.querySelectorAll('#nsk-body-left .topic-carousel-wrapper')){
    const dots=[...wrap.querySelectorAll('.topic-carousel-index-item')];let c=carousels.get(wrap);
@@ -70,7 +71,7 @@ export function appearanceListFilters(doc,{api,accountOf,topLevel=doc.defaultVie
     if(c)restoreCarouselHeight(wrap,c);
     c={dots,known:new Map(),pending:null,height:0,savedMinHeight:null,savedPriority:''};carousels.set(wrap,c);
    }
-   if(!wrap.hasAttribute('data-flow-lf-carousel-hidden')&&!wrap.querySelector('[data-flow-lf-hidden]'))c.height=wrap.getBoundingClientRect().height;
+   if(filtering&&!wrap.hasAttribute('data-flow-lf-carousel-hidden')&&!wrap.querySelector('[data-flow-lf-hidden]'))c.height=wrap.getBoundingClientRect().height;
   }
  }
  function paintCarousels(hits){

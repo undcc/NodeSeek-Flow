@@ -1,3 +1,5 @@
+import {readAppearance} from './appearance-core.mjs';
+import {browsingTimeClearPatch} from './browsing-time-store.mjs';
 import {SEARCH_RECORDS_KEY,searchRecordsOldBackup,searchRecordsProjection} from './search-records-core.mjs';
 import {BACKUP_FILE_LIMIT,BACKUP_CHUNK_CHARS,BACKUP_GENERATION_KEY,BACKUP_LEGACY_KEY} from './backup-limits.mjs';
 import {CONFIGURATION_KEYS,configurationSnapshot,configurationRevisions} from './configuration-registry.mjs';
@@ -22,7 +24,7 @@ export function fullBackupStore({storage,configuration,bodies,journal,search,now
  }
  async function recover(){const j=await journal.get('active');if(j)await rollback(j);}
  function run(task){return configuration.run(async()=>{try{await recover();}catch{throw Error('上次恢复尚未完成，请打开备份对应的 NodeSeek 页面后重试，勿清除扩展数据');}return task();});}
- async function requireGeneration(message){const saved=await storage.get(BACKUP_GENERATION_KEY);if((message.backupGeneration||'')!==(saved[BACKUP_GENERATION_KEY]||''))throw Error('数据已恢复，请刷新当前页面后再编辑');}
+ async function requireGeneration(message){const saved=await storage.get(BACKUP_GENERATION_KEY);if((message.backupGeneration||'')!==(saved[BACKUP_GENERATION_KEY]||''))throw Object.assign(Error('数据已恢复，请刷新当前页面后再编辑'),{code:'backup_generation_stale'});}
  async function exportFile(){
   const raw=await storage.get(null),config=await configurationSnapshot(storage),data=await backupPersonalSnapshot(raw,bodies),library=data.searchRecords.data,sites=await search.read(undefined,{allowEmpty:Object.keys(library.origins).length>0});
   const histories=Object.fromEntries(Object.entries(sites).map(([o,s])=>[o,s.records]));
@@ -35,6 +37,7 @@ export function fullBackupStore({storage,configuration,bodies,journal,search,now
   for(const origin of requested)if(!sites[origin]&&!Object.hasOwn(localOrigins||{},origin))throw Error('请先打开 '+origin+' 页面，再导入旧搜索历史');
   const origins=requested.filter(o=>sites[o]);
   const target={...configurationRevisions(plan.configuration,raw),...backupPersonalPatch(plan.data,raw,now().getTime()),[BACKUP_LEGACY_KEY]:plan.legacy,[BACKUP_GENERATION_KEY]:uuid()};
+  if(target.nseAppearance.settings.showBrowsingStats===false||(await readAppearance(storage)).showBrowsingStats===false)Object.assign(target,await browsingTimeClearPatch(storage,()=>now().getTime(),uuid));
   if(!plan.data.searchRecords&&Object.keys(plan.search).length)target[SEARCH_RECORDS_KEY]=searchRecordsOldBackup(raw[SEARCH_RECORDS_KEY],plan.search,uuid);
   const keys=[...new Set([...Object.keys(target),CONFIGURATION_RECEIPT,...Object.keys(raw).filter(backupPersonalKey)])];
   const before=Object.fromEntries(keys.filter(k=>Object.hasOwn(raw,k)).map(k=>[k,raw[k]]));

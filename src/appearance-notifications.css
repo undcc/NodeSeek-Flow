@@ -68,6 +68,8 @@ html[data-flow-style][data-flow-page="notification"] #nsk-frame .nsk-notificatio
 html[data-flow-style][data-flow-page="notification"] #nsk-frame .nsk-notification .message-input>div:has(>button.btn):not(.input-area){min-height:42px;height:auto!important;padding:8px 0 0!important;gap:8px;flex-wrap:wrap}
 html[data-flow-style][data-flow-page="notification"] #nsk-frame .nsk-notification .message-input>div:has(>button.btn)>span{color:var(--flow-muted)!important;font-size:var(--flow-type-12)}
 html[data-flow-style][data-flow-page="notification"] #nsk-frame .nsk-notification .message-input>div:has(>button.btn)>.btn{min-width:68px;min-height:36px;padding:0 16px;font-size:var(--flow-type-13);font-weight:600;background:var(--flow-text);color:var(--flow-surface)}
+html[data-flow-style="dark"][data-flow-page="notification"] #nsk-frame .nsk-notification .btn{background-color:var(--flow-soft)!important}
+html[data-flow-style="dark"][data-flow-page="notification"] #nsk-frame .nsk-notification .message-input>div:has(>button.btn)>.btn{background-color:var(--flow-text)!important}
 
 html[data-flow-style][data-flow-page="notification"] #nsk-frame .flow-system-notifications .message-wrapper{max-width:none}
 html[data-flow-style][data-flow-page="notification"] #nsk-frame .flow-system-notifications .message-item{gap:12px;padding:8px 0;margin:0;border:0}

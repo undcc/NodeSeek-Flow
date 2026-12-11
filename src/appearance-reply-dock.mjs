@@ -18,6 +18,7 @@ export function replyDock(doc){
     if(frame)win.cancelAnimationFrame(frame);frame=0;
     editorChanges.disconnect();pendingScroll=null;
     if(!dock)return;const d=dock;dock=null;
+    quick?.setAttribute('aria-expanded','false');
     d.cancel.remove();d.host.classList.remove('flow-reply-dock','flow-dock-floating');d.host.style.removeProperty('--flow-dock-left');d.host.style.removeProperty('--flow-dock-width');
     if(d.anchor.isConnected){if(d.host.isConnected)d.anchor.replaceWith(d.host);else d.anchor.remove();}
     else d.anchor.remove();
@@ -60,6 +61,7 @@ export function replyDock(doc){
     const isComment=!!row.closest('ul.comments');
     const found=editor();if(!found)return;
     if(dock&&(dock.node!==found.node||dock.path!==win.location.pathname))restore();
+    if(shortcut&&dock){restore();trigger.focus({preventScroll:true});return;}
     const alreadyFloating=!!dock?.host.classList.contains('flow-dock-floating');
     const position={left:win.scrollX,top:win.scrollY},rowTop=row.getBoundingClientRect().top;
     if(!dock){
@@ -68,6 +70,7 @@ export function replyDock(doc){
       found.host.before(anchor);cancel.type='button';cancel.className='flow-dock-cancel';cancel.dataset.flowOwned='';cancel.textContent='取消停靠';
       cancel.addEventListener('click',()=>restore(true));found.tabs.append(cancel);
       dock={...found,anchor,cancel,main,row,trigger,space:replyDockSpace(doc,found.host,anchor),path:win.location.pathname,account:account()};found.host.classList.add('flow-reply-dock');
+      quick?.setAttribute('aria-expanded','true');
       editorChanges.observe(found.node.querySelector('#editor-body')||found.node,{attributes:true,attributeFilter:['class']});
     }else{dock.row=row;dock.trigger=trigger;}
     layout();
@@ -93,6 +96,7 @@ export function replyDock(doc){
     if(!quick){
       quick=doc.createElement('button');quick.type='button';quick.className='nav-item-btn flow-quick-reply';quick.dataset.flowOwned='';
       quick.setAttribute('aria-label','回帖');quick.dataset.flowTip='回帖';quick.dataset.flowTipSide='left';
+      quick.setAttribute('aria-expanded',String(!!dock));
       quick.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8l-5 3V6a2 2 0 0 1 2-2Z M7 9h10M7 13h6"/></svg>';
     }
     if(quick.parentNode!==nav)nav.insertBefore(quick,nav.querySelector('#back-to-bottom'));

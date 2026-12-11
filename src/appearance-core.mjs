@@ -3,7 +3,7 @@ export const DARK_PALETTES=Object.freeze([['default','默认深灰'],['soft','�
 export const READ_TITLE_COLORS=Object.freeze([['original','浅灰'],['middle','中灰'],['clear','深灰']].map(Object.freeze));
 export const USER_TAG_STYLES=Object.freeze([['default','默认'],['blue','蓝色'],['green','绿色'],['purple','紫色'],['orange','橙色'],['rose','玫红']].map(Object.freeze));
 
-export const APPEARANCE_DEFAULTS = Object.freeze({theme:'light',lightPalette:'white',darkPalette:'default',density:'compact',readingDensity:'standard',fontSize:14,showSignatures:false,uniformSignatureFont:true,showAds:false,replyDockEnabled:true,topicPreviewEnabled:true,postOpenMode:'current',quickNavCollapsed:false,showHotRanking:true,recordRecentHistory:true,directExternalLinks:true,showUserLevels:true,badgeSize:'standard',tagStyle:'default',readTitleColor:'middle',userLevelDisplay:'level-days',showUserLevelsInList:false,showUserLevelsInPost:true,showUserLevelsInComments:false,showUserLevelsInProfile:true,showUserLevelsInMessages:true});
+export const APPEARANCE_DEFAULTS = Object.freeze({theme:'light',lightPalette:'white',darkPalette:'default',density:'compact',readingDensity:'standard',fontSize:14,showSignatures:false,uniformSignatureFont:true,showAds:false,replyDockEnabled:true,topicPreviewEnabled:true, commentLinkPreviewEnabled:true,searchResultHighlight:true,searchResultHighlightColor:'#FFE49A',postOpenMode:'current',quickNavCollapsed:false,showHotRanking:true,showBrowsingStats:true,recordRecentHistory:true,directExternalLinks:true,showUserLevels:true,badgeSize:'standard',tagStyle:'default',readTitleColor:'middle',userLevelDisplay:'level-days',showUserLevelsInList:false,showUserLevelsInPost:true,showUserLevelsInComments:false,showUserLevelsInProfile:true,showUserLevelsInMessages:true});
 export const FONT_PRESETS = Object.freeze([{value:14,label:'标准'},{value:16,label:'舒适'}].map(Object.freeze));
 // Normalize font sizes to the supported presets.
 // Leave stored preferences unchanged on read.
@@ -29,7 +29,8 @@ export function appearancePatch(patch) {
     if(key==='readTitleColor'&&!READ_TITLE_COLORS.some(([id])=>id===value))throw Error('已读标题颜色无效');
     if(key==='userLevelDisplay'&&!['level','level-days'].includes(value))throw Error('等级显示内容无效');
     if(key==='fontSize'&&!FONT_PRESETS.some(p=>p.value===value))throw Error('请选择预设字号');
-    out[key]=value;
+    if(key==='searchResultHighlightColor'&&(typeof value!=='string'||!/^#[0-9A-F]{6}$/i.test(value)))throw Error('高亮颜色无效');
+    out[key]=key==='searchResultHighlightColor'?value.toUpperCase():value;
   }
   return out;
 }

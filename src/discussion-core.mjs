@@ -102,7 +102,9 @@ export function discussionPage(doc,text,url,expected){
   const rows=[...parsed.querySelectorAll('ul.comments>li.content-item')],comments=Array.isArray(p.comments)?p.comments.filter(c=>c.floorIndex>0):[];
   if(!Array.isArray(p.comments)||comments.some(c=>!discussionData(c))||rows.some(n=>!comments.some(c=>String(c.commentId)===n.dataset.commentId)))throw discussionError('评论结构不匹配，已停止');
   for(const c of comments)if(!rows.some(n=>String(c.commentId)===n.dataset.commentId))throw discussionError('评论数据与正文不完整');
-  return {page:p.postPage,pages:p.postPageCount,comments,rows,route};
+  const openingRow=route.page===1?parsed.querySelector('.nsk-post>.content-item[id="0"]'):null,openingData=p.comments.find(c=>c.floorIndex===0);
+  const opening=openingRow&&discussionData(openingData)&&openingRow.dataset.commentId===String(openingData.commentId)&&openingRow.querySelector(':scope>.post-content')?openingRow:null;
+  return {page:p.postPage,pages:p.postPageCount,comments,rows,route,opening};
 }
 export function discussionClone(doc,row,source){
   return sanitizeDiscussionCopy(doc.importNode(row,true),source);

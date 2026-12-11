@@ -7,6 +7,7 @@ export function flowEvent(){
 
 export function userscriptStorage(gm,{prefix='nsf-us-v1:',changed=flowEvent()}={}){
  const root=prefix+'local',clone=value=>value===undefined?undefined:cloneValue(value);
+ const durationKey='flowBrowsingTimeV1',durationRoot=prefix+'browsing-time';
  const check=value=>{if(!value||value.schema!==1||!value.data||typeof value.data!=='object'||Array.isArray(value.data))throw Error('油猴存储格式不受支持，请保留数据');return value.data;};
  const read=async()=>{const raw=await gm.getValue(root);return raw===undefined?{}:check(raw);};
  const select=(all,keys)=>keys===null||keys===undefined?clone(all):Object.fromEntries((typeof keys==='string'?[keys]:Array.isArray(keys)?keys:Object.keys(keys)).filter(k=>Object.hasOwn(all,k)||!Array.isArray(keys)&&typeof keys==='object').map(k=>[k,clone(Object.hasOwn(all,k)?all[k]:keys[k])]));
@@ -18,14 +19,21 @@ export function userscriptStorage(gm,{prefix='nsf-us-v1:',changed=flowEvent()}={
    if(Object.keys(changes).length)changed.emit(changes,'local');
   }catch{changed.emit({flowUserscriptStorageError:{newValue:true}},'local');}
  });
- const local={get:async keys=>select(await read(),keys),set:patch=>serial(async()=>{
+ const durationListener=gm.addValueChangeListener(durationRoot,(_key,oldValue,newValue)=>{changed.emit({[durationKey]:{oldValue:clone(oldValue),newValue:clone(newValue)}},'local');});
+ const local={get:async keys=>{
+  if(keys===durationKey){const value=await gm.getValue(durationRoot);return value===undefined?{}:{[durationKey]:clone(value)};}
+  const all=await read(),wants=keys==null||(Array.isArray(keys)?keys.includes(durationKey):typeof keys==='object'&&Object.hasOwn(keys,durationKey));
+  if(wants){const value=await gm.getValue(durationRoot);if(value!==undefined)all[durationKey]=value;}
+  return select(all,keys);
+ },set:patch=>serial(async()=>{
   if(!patch||typeof patch!=='object'||Array.isArray(patch))throw Error('存储写入无效');
-  const data={...await read(),...clone(patch)};await gm.setValue(root,{schema:1,data});
-  const actual=await read();for(const key of Object.keys(patch))if(JSON.stringify(actual[key])!==JSON.stringify(patch[key]))throw Error('油猴数据写入校验失败');
- }),remove:keys=>serial(async()=>{const data=await read();for(const k of typeof keys==='string'?[keys]:keys)delete data[k];await gm.setValue(root,{schema:1,data});})};
+  const shared=Object.fromEntries(Object.entries(patch).filter(([key])=>key!==durationKey));
+  if(Object.keys(shared).length){const data={...await read(),...clone(shared)};await gm.setValue(root,{schema:1,data});const actual=await read();for(const key of Object.keys(shared))if(JSON.stringify(actual[key])!==JSON.stringify(shared[key]))throw Error('油猴数据写入校验失败');}
+  if(Object.hasOwn(patch,durationKey)){await gm.setValue(durationRoot,clone(patch[durationKey]));if(JSON.stringify(await gm.getValue(durationRoot))!==JSON.stringify(patch[durationKey]))throw Error('油猴数据写入校验失败');}
+ }),remove:keys=>serial(async()=>{const list=typeof keys==='string'?[keys]:keys,shared=list.filter(key=>key!==durationKey);if(shared.length){const data=await read();for(const key of shared)delete data[key];await gm.setValue(root,{schema:1,data});}if(list.includes(durationKey))await gm.deleteValue(durationRoot);})};
  let memory={};
  const session={get:async keys=>select(memory,keys),set:async patch=>{const changes={};for(const [key,value]of Object.entries(patch)){changes[key]={oldValue:clone(memory[key]),newValue:clone(value)};memory[key]=clone(value);}changed.emit(changes,'session');},remove:async keys=>{for(const k of typeof keys==='string'?[keys]:keys)delete memory[k];}};
- return {local,session,onChanged:changed,dispose:()=>{memory={};gm.removeValueChangeListener(listener);}};
+ return {local,session,onChanged:changed,dispose:()=>{memory={};gm.removeValueChangeListener(listener);gm.removeValueChangeListener(durationListener);}};
 }
 
 // A single broker owns these stores; the forum cannot access GM values.

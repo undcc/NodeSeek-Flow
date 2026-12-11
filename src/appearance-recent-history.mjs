@@ -17,6 +17,8 @@ export function recentDocumentPost(doc){
 export function appearanceRecentHistory(doc,{send=message=>flowBackupSend(message),onPreview=null,now=Date.now,topLevel=doc.defaultView===doc.defaultView?.top,shown=node=>node.getClientRects().length>0&&node.ownerDocument.defaultView.getComputedStyle(node).visibility!=='hidden'}={}){
  const win=doc.defaultView;
  const cardRows=new Map();
+ let visitFrame=null;
+ const paintObserver=new win.MutationObserver(()=>{if(!doc.documentElement?.hasAttribute('data-flow-userscript-prepaint')){paintObserver.disconnect();scheduleVisit();}});
  let enabled=false,account=null,generation=0,revision=-1,entries=[],card=null,list=null,more=null,modal=null,modalList=null,input=null,count=null,clear=null,scroll=null,returnFocus=null,previewDoc=null,seen=new WeakMap(),error=false,loading=false;
  const node=(tag,cls,text)=>{const n=doc.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
  const button=(label,cls,action)=>{const n=node('button',cls,label);n.type='button';n.addEventListener('click',action);return n;};
@@ -61,15 +63,18 @@ export function appearanceRecentHistory(doc,{send=message=>flowBackupSend(messag
   try{const result=await send({type:'recent-history:get',account:id});if(!live(token,id))return;if(!result?.ok)throw Error('recent_load');accept(result.data);}
   catch{if(live(token,id)){loading=false;error=true;render();}}
  }
+ function scheduleVisit(){if(enabled&&visitFrame===null)visitFrame=win.requestAnimationFrame(()=>{visitFrame=null;visit();});}
  function visit(){
   if(!enabled||!account||doc.visibilityState==='hidden'||doc.prerendering||!doc.documentElement.hasAttribute('data-flow-style'))return;
+  if(doc.documentElement.hasAttribute('data-flow-userscript-prepaint')){paintObserver.observe(doc.documentElement,{attributes:true,attributeFilter:['data-flow-userscript-prepaint']});return;}
+  paintObserver.disconnect();
   const current=previewDoc||doc;
   if(current!==doc&&(!current.defaultView?.frameElement?.isConnected||!shown(current.defaultView.frameElement)))return;
   if(recentDocumentAccount(doc)!==account||recentDocumentAccount(current)!==account)return;
   const value=recentDocumentPost(current);if(!value||!shown(value.heading)||!shown(value.content)){seen.delete(current);return;}
   const key=account+'|'+value.postId;if(seen.get(current)===key)return;seen.set(current,key);
   const token=generation,id=account,entry={postId:value.postId,title:value.title,visitedAt:now()};
-  void Promise.resolve().then(()=>send({type:'recent-history:put',account:id,entry})).then(result=>{
+  void Promise.resolve().then(()=>live(token,id)?send({type:'recent-history:put',account:id,entry}):null).then(result=>{
    if(!live(token,id))return;if(!result?.ok)throw Error('recent_save');accept(result.data);
   }).catch(()=>{if(live(token,id)){error=true;loading=false;render();}});
  }
@@ -94,6 +99,7 @@ export function appearanceRecentHistory(doc,{send=message=>flowBackupSend(messag
   const header=node('div','flow-recent-card-heading'),title=node('h2',null,'最近查看');title.id='flow-recent-title';more=button('查看更多','flow-recent-more',open);more.setAttribute('aria-haspopup','dialog');more.setAttribute('aria-controls','flow-recent-dialog');const arrow=node('span',null,'›');arrow.setAttribute('aria-hidden','true');more.append(arrow);header.append(title,more);list=node('ul','flow-recent-short-list');card.append(header,list);render();
  }
  function reset(){
+  if(visitFrame!==null)win.cancelAnimationFrame(visitFrame);visitFrame=null;paintObserver.disconnect();
   enabled=false;account=null;generation++;revision=-1;entries=[];loading=false;error=false;seen=new WeakMap();previewDoc=null;
   close();if(modal){modal.remove();modal=null;}card?.remove();card=list=more=null;cardRows.clear();
  }
@@ -103,9 +109,9 @@ export function appearanceRecentHistory(doc,{send=message=>flowBackupSend(messag
   if(!enabled||id!==account){reset();enabled=true;account=id;loading=true;create();void reload();}
   const hot=sidebar.querySelector('.flow-hot-ranking');
   if(hot){if(hot.nextElementSibling!==card)hot.after(card);}else if(card.parentNode!==sidebar)sidebar.append(card);
-  visit();
+  scheduleVisit();
  }
  function visibility(){if(doc.visibilityState!=='hidden'&&enabled){sync();void reload();}}
  doc.addEventListener('visibilitychange',visibility);
- return {sync,reset,changed(){if(enabled)void reload();},previewChanged(child){previewDoc=child;visit();},destroy(){reset();doc.removeEventListener('visibilitychange',visibility);}};
+ return {sync,reset,changed(){if(enabled)void reload();},previewChanged(child){previewDoc=child;scheduleVisit();},destroy(){reset();doc.removeEventListener('visibilitychange',visibility);}};
 }

@@ -1,8 +1,11 @@
 const QUICK_NAV_ITEMS='#back-to-top,#back-to-parent,#back-to-bottom,.flow-quick-reply';
 export function quickNavigation(doc,{readCollapsed,saveCollapsed}={}){
  const win=doc.defaultView;let pending=0,serial=0;
- let group=null,toggle=null,observer=null,parentObserver=null,collapsed=false,route='',listening=false;
+ let group=null,toggle=null,observer=null,parentObserver=null,collapsed=false,rendered=null,frame=null,route='',listening=false;
+ const schedule=win.requestAnimationFrame?.bind(win)??(fn=>win.setTimeout(fn,16));
+ const cancel=win.cancelAnimationFrame?.bind(win)??win.clearTimeout.bind(win);
  function render(){
+  if(rendered===collapsed)return;rendered=collapsed;
   const label=collapsed?'展开快捷按钮':'收起快捷按钮';
   group.classList.toggle('flow-nav-collapsed',collapsed);
   toggle.setAttribute('aria-expanded',String(!collapsed));
@@ -17,11 +20,16 @@ export function quickNavigation(doc,{readCollapsed,saveCollapsed}={}){
   const visible=collapsed||[...group.children].some(n=>n.matches(QUICK_NAV_ITEMS)&&!n.hidden&&win.getComputedStyle(n).display!=='none');
   if(toggle.hidden===visible)toggle.hidden=!visible;
  }
+ function inspect(){
+  if(collapsed&&toggle)toggle.hidden=false;
+  if(frame===null)frame=schedule(()=>{frame=null;visibility();});
+ }
  function click(){
-  collapsed=!collapsed;render();visibility();
+  collapsed=!collapsed;render();inspect();
   if(saveCollapsed){const token=++serial,value=collapsed;pending=token;Promise.resolve().then(()=>saveCollapsed(value)).catch(()=>{}).finally(()=>{if(pending===token){pending=0;sync();}});}
  }
  function clear(){
+  if(frame!==null)cancel(frame);frame=null;rendered=null;
   observer?.disconnect();parentObserver?.disconnect();observer=null;parentObserver=null;
   toggle?.removeEventListener('click',click);toggle?.remove();group?.classList.remove('flow-nav-collapsed');
   group=null;toggle=null;collapsed=false;
@@ -39,14 +47,14 @@ export function quickNavigation(doc,{readCollapsed,saveCollapsed}={}){
    toggle.setAttribute('aria-controls',group.id);toggle.addEventListener('click',click);
    render();group.prepend(toggle);
    observer=new win.MutationObserver(records=>{
-    if(records.some(r=>r.target===group||r.target.parentElement===group&&r.target.matches(QUICK_NAV_ITEMS)))visibility();
+    if(records.some(r=>r.target===group||r.target.parentElement===group&&r.target.matches(QUICK_NAV_ITEMS)))inspect();
    });
    observer.observe(group,{childList:true,subtree:true,attributes:true,attributeFilter:['style','hidden','class']});
    parentObserver=new win.MutationObserver(()=>{if(!group?.isConnected)sync();});
    if(group.parentElement)parentObserver.observe(group.parentElement,{childList:true});
   }
   if(!listening){doc.addEventListener('DOMContentLoaded',sync);win.addEventListener('popstate',sync);win.addEventListener('pagehide',reset);listening=true;}
-  render();visibility();
+  render();inspect();
  }
  function reset(){
   serial++;pending=0;

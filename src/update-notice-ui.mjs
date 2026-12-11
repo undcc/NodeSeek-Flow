@@ -2,6 +2,9 @@ import {RELEASE_NOTES} from './release-notes.mjs';
 import {noticeSnapshot,noticeItems,compareReleaseVersions} from './update-notice-core.mjs';
 const escapeNotice=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const itemMarkup=items=>items.map(item=>`<li><strong>${escapeNotice(item.title)}</strong>${item.detail?`<p>${escapeNotice(item.detail)}</p>`:''}</li>`).join('');
+const historyMarkup=items=>{
+ let group;return items.map(item=>{const heading=item.group&&item.group!==group?`</ul><h3 class="flow-version-group-title">${escapeNotice(item.group)}</h3><ul>`:'';group=item.group;return heading+itemMarkup([item]);}).join('');
+};
 export function updateNoticeUI(document,{request,version,popupMode=false,releases=RELEASE_NOTES}){
  const window=document.defaultView;
  const failedReads=new WeakMap();
@@ -13,14 +16,14 @@ export function updateNoticeUI(document,{request,version,popupMode=false,release
   if(!items.length)return `<span class="version">${escapeNotice(version)}</span>`;
   return `<div class="flow-update-notice"><button class="flow-update-trigger" type="button" aria-label="版本 ${escapeNotice(version)}，查看更新内容" aria-haspopup="dialog" aria-expanded="false" popovertarget="flow-update-panel"><span class="version">${escapeNotice(version)}</span></button>
    <section id="flow-update-panel" class="flow-update-panel" popover="auto" role="dialog" aria-modal="false" aria-labelledby="flow-update-title">
-    <div class="flow-update-heading"><h2 id="flow-update-title">${escapeNotice(version)} 更新内容</h2><a class="flow-update-more" href="${popupMode?'options.html#versions':'#versions'}"${popupMode?' target="_blank" rel="noopener"':''}>查看更多</a><button class="flow-update-close" type="button" popovertarget="flow-update-panel" popovertargetaction="hide" aria-label="关闭更新说明" autofocus><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button></div>
+    <div class="flow-update-heading"><h2 id="flow-update-title">${escapeNotice(version)} 更新内容</h2><a class="flow-update-more" href="${popupMode?'options.html#versions':'#versions'}"${popupMode?' target="_blank" rel="noopener"':''}>查看更多</a><button class="flow-update-close" type="button" popovertarget="flow-update-panel" popovertargetaction="hide" aria-label="关闭更新说明"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button></div>
     <ul class="flow-update-list">${itemMarkup(items)}</ul><p class="flow-update-error" role="status" hidden></p>
    </section></div>`;
  }
  function history(){
   return `<section id="field-versionHistory" class="group flow-version-history" aria-label="版本更新记录"><div class="group-title"><h2>更新记录</h2></div>${data.history.map(entry=>{
    const current=compareReleaseVersions(entry.version,version)===0;
-   return `<details class="flow-version-entry" data-release-version="${escapeNotice(entry.version)}" ${current?'open':''}><summary><span class="flow-version-number">${escapeNotice(entry.version)}</span>${current?'<span class="flow-version-current">当前版本</span>':''}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m5 6 3 3 3-3"/></svg></summary><ul>${itemMarkup(entry.items)}</ul></details>`;
+   return `<details class="flow-version-entry" data-release-version="${escapeNotice(entry.version)}" ${current?'open':''}><summary><span class="flow-version-number">${escapeNotice(entry.version)}</span>${current?'<span class="flow-version-current">当前版本</span>':''}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m5 6 3 3 3-3"/></svg></summary><ul>${historyMarkup(entry.items)}</ul></details>`;
   }).join('')}<p class="flow-update-error" role="status" hidden></p></section>`;
  }
  function readFeedback(host,failed=[]){

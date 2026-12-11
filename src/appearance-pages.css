@@ -76,6 +76,7 @@ html[data-flow-style][data-flow-page="post"] .md-editor .topic-select{height:aut
 html[data-flow-style][data-flow-page="post"] .md-editor .cm-content{caret-color:var(--flow-text)}
 html[data-flow-style][data-flow-page="post"] .md-editor :is(.btn,.button-3){font-size:var(--flow-type-13);font-weight:500;line-height:1.6;height:auto;min-height:36px;padding:7px 16px;border:1px solid transparent;border-radius:5px;box-shadow:none;background:var(--flow-text);color:var(--flow-surface)}
 html[data-flow-style][data-flow-page="post"] .md-editor :is(.btn,.button-3):disabled{opacity:.5;cursor:default}
+html[data-flow-style="dark"][data-flow-page="post"] .md-editor :is(.btn,.button-3){background-color:var(--flow-text)!important}
 
 
 html[data-flow-style][data-flow-page="profile"]{--flow-profile-soft:#f6f6f6;--flow-profile-line:#ededed;--flow-profile-muted:#737373}
@@ -155,6 +156,7 @@ html[data-flow-style][data-flow-page="settings"] #user-setting-panel .contact-fo
 html[data-flow-style][data-flow-page="settings"] #user-setting-panel .contact-form fieldset>input{flex:1 1 160px;min-width:0}
 html[data-flow-style][data-flow-page="settings"] #user-setting-panel .contact-form fieldset>.pure-button{flex-shrink:0;white-space:nowrap;min-height:40px}
 html[data-flow-style][data-flow-page="settings"] #user-setting-panel :is(input,textarea,select,button,a):focus-visible{outline:2px solid var(--flow-accent);outline-offset:3px}
+html[data-flow-style="dark"][data-flow-page="settings"] #user-setting-panel :is(input,textarea)::placeholder{color:var(--flow-muted);opacity:1}
 html[data-flow-style][data-flow-page="settings"] #user-setting-panel textarea[placeholder="自定义css"]{min-height:240px;background:var(--flow-soft);font-family:ui-monospace,monospace;font-size:var(--flow-type-12);tab-size:2}
 html[data-flow-style][data-flow-page="settings"] #user-setting-panel .pure-form input:is([type="checkbox"],[type="radio"]){accent-color:var(--flow-text)}
 html[data-flow-style][data-flow-page="settings"] #user-setting-panel .pure-radio{display:inline-flex;align-items:center;gap:5px;font-size:var(--flow-type-12);line-height:1.8;flex-wrap:nowrap;margin-right:12px}
@@ -188,6 +190,9 @@ html[data-flow-style][data-flow-page="settings"] #user-setting-panel .twofa-badg
 /* QR stays black/white. Status colors and dangerous-action styling remain native. */
 html[data-flow-style][data-flow-page="settings"] #user-setting-panel .qrcode-wrapper{background:#fff;max-width:100%}
 html[data-flow-style][data-flow-page="settings"] #user-setting-panel :is(.btn-danger,.twofa-error-btn){background:#b42318;color:#fff;border-color:transparent}
+html[data-flow-style="dark"][data-flow-page="settings"] #user-setting-panel .btn{background-color:var(--flow-text)!important}
+html[data-flow-style="dark"][data-flow-page="settings"] #user-setting-panel :is(.set-avatar .btn,.btn.copy-btn){background-color:var(--flow-surface)!important}
+html[data-flow-style="dark"][data-flow-page="settings"] #user-setting-panel :is(.btn-danger,.twofa-error-btn){background-color:#b42318!important}
 
 @media(max-width:700px){
  html[data-flow-style][data-flow-page="post"] .nsk-post{padding:18px 16px 0}

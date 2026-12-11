@@ -21,12 +21,16 @@ for(const [size,file] of Object.entries(m.icons)){
   assert.equal(png.readUInt32BE(20),Number(size),`${file}: height`);
   assert.equal(png[25],6,`${file}: preserve RGBA transparency`);
 }
-assert.deepEqual(m.permissions,['storage','contextMenus','declarativeNetRequestWithHostAccess']);assert.deepEqual(m.host_permissions,['https://api.222556.xyz/*','https://api.nodeimage.com/*','https://www.nodeimage.com/*','https://nodequality.com/*','https://i.111666.best/*','https://111666.best/*']);assert(m.content_scripts[0].matches.every(s=>/^https:\/\/(www\.)?nodeseek\.com\/\*$/.test(s)));
-assert.deepEqual(m.content_scripts[0].js,['appearance-boot.js','nq-xterm.js','content.js']);
+assert.deepEqual(m.permissions,['storage','contextMenus','declarativeNetRequestWithHostAccess','scripting']);assert.deepEqual(m.host_permissions,['https://api.222556.xyz/*','https://api.nodeimage.com/*','https://www.nodeimage.com/*','https://nodequality.com/*','https://i.111666.best/*','https://111666.best/*']);assert(m.content_scripts[0].matches.every(s=>/^https:\/\/(www\.)?nodeseek\.com\/\*$/.test(s)));
+assert.deepEqual(m.content_scripts[0].js,['appearance-boot.js','content.js']);
+assert.deepEqual(m.web_accessible_resources,[{resources:['nq-xterm.js'],matches:['https://www.nodeseek.com/*','https://nodeseek.com/*']}]);
 assert.deepEqual(m.content_scripts[0].css,['appearance.css']);
 assert.equal(m.content_scripts[0].all_frames,true,'Owned preview frames need style injection');
 assert.equal(m.content_scripts[0].run_at,'document_start','Theme must start before idle/worker startup');
 for(const file of ['nq-editor-native.js','nq-site-native.js','nq-site.js'])assert(m.content_scripts.some(script=>script.js.includes(file)),file+' must be registered for enabled NQ import');
+assert.deepEqual(m.optional_host_permissions,['https://tcpquality.ibsgss.uk/*']);
+assert(!m.content_scripts.some(script=>script.matches.some(pattern=>pattern.includes('tcpquality.ibsgss.uk'))));
+for(const file of ['tq-site-native.js','tq-auth.html','tq-auth.js','tq-auth.css'])assert((await stat(new URL(file,dir))).isFile());
 const entry=await readFile(new URL('content.js',dir),'utf8');assert(!/PageReader|recordProgress|openPreview|applyFilters|nestComments|attendanceState/.test(entry),'Approved preview/levels must not start legacy reader/other enhancements');
 assert(entry.includes('function appearancePostShare('));assert(entry.includes('function rasterizeSharePost('));
 assert(entry.includes('function appearanceRecentHistory('));assert(entry.includes("RECENT_HISTORY_KEY='flowRecentHistoryV1'"));

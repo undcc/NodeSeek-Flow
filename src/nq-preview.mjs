@@ -1,9 +1,15 @@
+let flowNqTerminalLoad;
+export function nqTerminal(){
+ if(globalThis.Terminal)return Promise.resolve(globalThis.Terminal);
+ if(!globalThis.chrome?.runtime?.getURL)return Promise.resolve(null);
+ return flowNqTerminalLoad??=import(chrome.runtime.getURL('nq-xterm.js')).then(()=>globalThis.Terminal).catch(()=>null);
+}
 // Render only explicitly selected containers; preserve native reports and Markdown source.
 export function nqAnsiText(code){
  let text='';for(const n of code.childNodes){if(n.nodeType===3)text+=n.textContent;else if(n.nodeType===1&&/^\d{1,3}$/.test(n.dataset.ansicode||'')){const value=Number(n.dataset.ansicode);if(value<=127)text+=String.fromCharCode(value);}else text+=n.textContent||'';}return text;
 }
-export function appearanceNqPreview(doc,{Terminal=globalThis.Terminal,visible=n=>!!n?.getClientRects().length&&!n.closest('[hidden]'),rootSelector='#editor .markHtml-wrapper',observe=true,maxReports=10,batchSize=Infinity}={}){
- const w=doc.defaultView,rendered=new Map(),tabs=new Map();let enabled=false,observer,frame=0;
+export function appearanceNqPreview(doc,{Terminal=globalThis.Terminal,loadTerminal=nqTerminal,visible=n=>!!n?.getClientRects().length&&!n.closest('[hidden]'),rootSelector='#editor .markHtml-wrapper',observe=true,maxReports=10,batchSize=Infinity}={}){
+ const w=doc.defaultView,rendered=new Map(),tabs=new Map();let enabled=false,observer,frame=0,loading=false,loadAttempted=false;
  function release(pre,value){value.term.dispose();value.host.remove();pre.hidden=value.hidden;rendered.delete(pre);}
  function scan(){
   if(!enabled||w.document!==doc)return;
@@ -22,10 +28,16 @@ export function appearanceNqPreview(doc,{Terminal=globalThis.Terminal,visible=n=
     const handlers=titles.map((n,i)=>{n.setAttribute('role','tab');const click=()=>choose(i),key=e=>{if(!['ArrowLeft','ArrowRight','Home','End','Enter',' '].includes(e.key))return;e.preventDefault();const next=e.key==='Home'?0:e.key==='End'?titles.length-1:e.key==='ArrowLeft'?(i+titles.length-1)%titles.length:e.key==='ArrowRight'?(i+1)%titles.length:i;choose(next);titles[next].focus();};n.addEventListener('click',click);n.addEventListener('keydown',key);return {n,click,key};});
     root.classList.add('flow-nq-tabs','enabled');choose(0);tabs.set(root,{cleanup(){root.classList.remove('flow-nq-tabs','enabled');handlers.forEach(({n,click,key})=>{n.removeEventListener('click',click);n.removeEventListener('keydown',key);n.removeAttribute('aria-selected');});originals.forEach((o,i)=>{o.n.classList.toggle('is-active',o.active);for(const [key,val]of [['style',o.style],['role',o.role],['tabindex',o.tab]]){if(val===null)o.n.removeAttribute(key);else o.n.setAttribute(key,val);}if(o.bodyStyle===null)bodies[i].removeAttribute('style');else bodies[i].setAttribute('style',o.bodyStyle);});}});
    }
-   if(!Terminal)continue;
    for(const code of preview.querySelectorAll('code.language-ansi')){
     const pre=code.parentElement;if(!pre?.matches('pre')||rendered.has(pre)||!visible(pre)||rendered.size>=maxReports)continue;
     const text=nqAnsiText(code).trim();if(!text||text.length>262144||text.split('\n').length>2000)continue;
+    if(!Terminal){
+     if(!loading&&!loadAttempted){
+      loading=true;loadAttempted=true;
+      Promise.resolve().then(loadTerminal).then(value=>{Terminal=value;loading=false;schedule();},()=>{loading=false;});
+     }
+     continue;
+    }
     // Yield between remote reports so glyph measurement does not monopolize a frame.
     if(initialized>=batchSize){schedule();return;}
     const host=doc.createElement('div');host.className='flow-nq-terminal';host.dataset.flowOwned='';host.setAttribute('aria-label','彩色终端报告');pre.after(host);

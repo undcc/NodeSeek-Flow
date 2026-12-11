@@ -1,9 +1,10 @@
 import {KEYWORD_HIGHLIGHT_TONES,khToneHex,khNormalizeHex,khColorInk} from './keyword-highlights-core.mjs';
 export function keywordPaletteUI(document,{request,onChange=()=>{}}){
  let instance;
- return {open(){instance??=createKeywordPaletteDialog(document,{request,onChange});return instance.open();},refresh(){return instance?.refresh();},dispose(){instance?.dispose();instance=null;}};
+ return {choose(color,save,onClose){instance??=createKeywordPaletteDialog(document,{request,onChange});return instance.choose(color,save,onClose);},open(){instance??=createKeywordPaletteDialog(document,{request,onChange});return instance.open();},refresh(){return instance?.refresh();},dispose(){instance?.dispose();instance=null;}};
 }
 function createKeywordPaletteDialog(document,{request,onChange}){
+ let selection=null,selectionClose=null;
  let colors=[],revision=0,ready=false,busy=false,disposed=false,loadEpoch=0,editing=null,hsv={h:270,s:.6,v:.9};
  const normalize=khNormalizeHex,ink=khColorInk;
  function rgb({h,s,v}){const c=v*s,x=c*(1-Math.abs((h/60)%2-1)),m=v-c;return (h<60?[c,x,0]:h<120?[x,c,0]:h<180?[0,c,x]:h<240?[0,x,c]:h<300?[x,0,c]:[c,0,x]).map(n=>Math.round((n+m)*255));}
@@ -67,15 +68,17 @@ function createKeywordPaletteDialog(document,{request,onChange}){
   $('#flow-kp-brightness').addEventListener('input',event=>{hsv.v=Number(event.target.value)/100;setError();draw();});
   $('#flow-kp-hex').addEventListener('input',event=>{const value=event.target.value,hex=normalize(value);setError();if(hex){hsv=fromHex(hex);draw();event.target.value=value;}});
   $('#flow-kp-hex').addEventListener('blur',()=>{const hex=normalize($('#flow-kp-hex').value);if(!hex)setError('请输入 3 位或 6 位 HEX 色值。');else $('#flow-kp-hex').value=hex;});
-  $('#flow-kp-editor').addEventListener('submit',async event=>{event.preventDefault();const hex=normalize($('#flow-kp-hex').value);if(!hex){setError('请输入 3 位或 6 位 HEX 色值。');$('#flow-kp-hex').focus();return;}if(!editing&&colors.length>=6){setError('最多保留 6 种颜色，请先删除一种。');return;}if(colors.some(c=>c.id!==editing&&c.hex===hex)){setError('这个颜色已经在常用色中了。');$('#flow-kp-hex').focus();return;}
+  $('#flow-kp-editor').addEventListener('submit',async event=>{event.preventDefault();if(busy||!ready||disposed)return;const hex=normalize($('#flow-kp-hex').value);if(!hex){setError('请输入 3 位或 6 位 HEX 色值。');$('#flow-kp-hex').focus();return;}if(selection){const save=selection;setBusy(true);try{await save(hex);if(!disposed&&selection===save){selection=null;dialog.close();}}catch(error){if(!disposed&&selection===save)failure(error);}finally{if(!disposed)setBusy(false);}return;}if(!editing&&colors.length>=6){setError('最多保留 6 种颜色，请先删除一种。');return;}if(colors.some(c=>c.id!==editing&&c.hex===hex)){setError('这个颜色已经在常用色中了。');$('#flow-kp-hex').focus();return;}
     const color={id:hex,hex};if(await commit(editing?colors.map(c=>c.id===editing?color:c):[...colors,color])){showLibrary();$('#flow-kp-status').textContent='已保存颜色 '+hex;}
   });
-  $('#flow-kp-add').addEventListener('click',()=>openEditor());$('#flow-kp-editor-cancel').addEventListener('click',()=>showLibrary());
+  $('#flow-kp-add').addEventListener('click',()=>openEditor());$('#flow-kp-editor-cancel').addEventListener('click',()=>{if(selection){selection=null;dialog.close();}else showLibrary();});
   for(const id of ['#flow-kp-close','#flow-kp-done'])$(id).addEventListener('click',()=>dialog.close());
-  dialog.addEventListener('cancel',event=>{if(busy){event.preventDefault();return;}if(!$('#flow-kp-editor').hidden){event.preventDefault();showLibrary();}});
+  dialog.addEventListener('cancel',event=>{if(busy){event.preventDefault();return;}if(selection){selection=null;return;}if(!$('#flow-kp-editor').hidden){event.preventDefault();showLibrary();}});
   $('#flow-kp-restore').addEventListener('click',()=>{confirm.showModal();confirm.querySelector('#flow-kp-keep').focus();});
   confirm.querySelector('#flow-kp-keep').addEventListener('click',()=>confirm.close());
   confirm.querySelector('#flow-kp-confirm-restore').addEventListener('click',async()=>{if(await commit(KEYWORD_HIGHLIGHT_TONES.map(id=>({id,hex:khToneHex(id)})))){confirm.close();$('#flow-kp-status').textContent='已恢复默认 6 色，已有关键词颜色不变';}else{confirm.close();}});
-  async function open(){showLibrary(false);if(!dialog.open)dialog.showModal();$('#flow-kp-close').focus();ready=false;setBusy(true);await load();if(!disposed)setBusy(false);}
-  return {open,refresh(){if(dialog.open&&$('#flow-kp-editor').hidden&&!busy)return load();},dispose(){disposed=true;confirm.close();dialog.close();confirm.remove();dialog.remove();}};
+  async function open(){if(busy||disposed)return;selection=null;selectionClose=null;showLibrary(false);if(!dialog.open)dialog.showModal();$('#flow-kp-close').focus();ready=false;setBusy(true);await load();if(!disposed)setBusy(false);}
+  function choose(color,save,onClose){if(busy||disposed)return;loadEpoch++;selection=save;selectionClose=onClose;ready=true;setBusy(false);if(!dialog.open)dialog.showModal();openEditor({hex:normalize(color)||'#FFE49A'});$('#flow-kp-title').textContent='搜索结果高亮颜色';$('#flow-kp-save').textContent='使用此颜色';}
+  dialog.addEventListener('close',()=>{if(dialog.open)return;selection=null;const done=selectionClose;selectionClose=null;if(!disposed)done?.();});
+  return {open,choose,refresh(){if(dialog.open&&$('#flow-kp-editor').hidden&&!busy)return load();},dispose(){disposed=true;confirm.close();dialog.close();confirm.remove();dialog.remove();}};
 }

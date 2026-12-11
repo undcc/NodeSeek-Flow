@@ -18,6 +18,44 @@ export function appearanceParsed(node){
   return false;
 }
 
+// Share native navigation ownership between bootstrap and the full adapter.
+export function appearanceNavigation(doc){
+  let nav=null,rail=null,anchor=null,all=null;
+  const classes=new Map();
+  function mark(node,name){if(node.classList.contains(name))return;node.classList.add(name);if(!classes.has(node))classes.set(node,new Set());classes.get(node).add(name);}
+  function reset(){
+    if(anchor?.isConnected&&nav)anchor.replaceWith(nav);else anchor?.remove();
+    nav?.querySelectorAll('.flow-selected').forEach(a=>a.classList.remove('flow-selected'));
+    all?.remove();rail?.remove();
+    for(const [node,names]of classes)for(const name of names)node.classList.remove(name);classes.clear();
+    nav=null;rail=null;anchor=null;all=null;
+  }
+  function sync(categoryPath){
+    const body=doc.querySelector('#nsk-body');if(!body)return;
+    if(nav&&!nav.isConnected)reset();
+    if(anchor&&!anchor.isConnected){nav.remove();reset();}
+    if(!nav){
+      // The later right sidebar can contain categories absent from the left copy.
+      const right=doc.querySelector('#nsk-right-panel-container .category-list');
+      nav=appearanceParsed(right)?right:doc.readyState!=='loading'?[right,doc.querySelector('#nsk-left-panel-container .category-list')].find(appearanceParsed)||null:null;
+      if(!nav)return;
+      anchor=doc.createComment('NodeSeek Flow original position');nav.before(anchor);mark(nav,'flow-categories');
+      const ul=nav.querySelector('ul');if(ul){all=doc.createElement('li');all.className='flow-all-category';all.dataset.flowOwned='';const a=doc.createElement('a');a.href='/';a.textContent='全部';all.append(a);ul.prepend(all);}
+    }
+    if(!rail?.isConnected){rail=doc.createElement('aside');rail.className='flow-category-rail';rail.dataset.flowOwned='';rail.setAttribute('aria-label','分类导航');body.prepend(rail);}
+    if(nav.parentNode!==rail)rail.append(nav);
+    for(const other of doc.querySelectorAll('#nsk-left-panel-container .category-list,#nsk-right-panel-container .category-list'))if(other!==nav)mark(other,'flow-duplicate-nav');
+    if(!categoryPath){
+      const source=/^\/post-\d+-\d+\/?$/.test(doc.location.pathname)&&doc.querySelector('.nsk-post .content-category a[href],#nsk-head .current-category a[href^="/categories/"]');
+      let url;try{url=source&&new URL(source.getAttribute('href'),doc.location.origin);}catch{}
+      categoryPath=url?.origin===doc.location.origin&&/^\/categories\/[^/]+\/?$/.test(url.pathname)?url.pathname:doc.location.pathname;
+    }
+    for(const a of nav.querySelectorAll('a'))a.classList.toggle('flow-selected',new URL(a.href).pathname===categoryPath);
+    for(const a of doc.querySelectorAll('#nsk-head .nav-menu a[href^="/categories/"]'))mark(a.closest('li')||a,'flow-duplicate-nav');
+  }
+  return {sync,reset};
+}
+
 export function paintAppearanceRoot(doc,settings,dark=false){
   const root=doc.documentElement;if(!root)return;
   const values=settings?{flowPreviewButtons:settings.topicPreviewEnabled===false?'hide':'show',flowReplyDock:settings.replyDockEnabled===false?'off':'on',flowBadgeSize:settings.badgeSize,flowTagStyle:settings.tagStyle??'default',flowReadTitleColor:settings.readTitleColor??'middle',flowLightPalette:settings.lightPalette??'white',flowDarkPalette:settings.darkPalette??'default',flowStyle:settings.theme==='system'?(dark?'dark':'light'):settings.theme,flowDensity:settings.density,flowReadingDensity:settings.readingDensity??'standard',flowSignatures:settings.showSignatures?'show':'hide',flowSignatureFont:settings.uniformSignatureFont===false?'original':'uniform',flowAds:settings.showAds?'show':'hide',flowReadingSize:settings.fontSize===16?'comfortable':'standard',flowPage:appearancePage(doc.location.pathname)}:{};
@@ -55,11 +93,11 @@ export function appearanceHeaderShells(doc,on=true){
 // Runs in a small separate document_start script, before the main feature bundle.
 // Unknown preferences never cause a guessed theme or a hidden document.
 export function appearanceBootstrap(win,storage){
-  const doc=win.document,media=win.matchMedia('(prefers-color-scheme: dark)');
+  const doc=win.document,media=win.matchMedia('(prefers-color-scheme: dark)'),navigation=appearanceNavigation(doc);
   let settings=null,handed=false;
   try{settings=readAppearanceHint(win.localStorage);}catch{}
-  const paint=()=>{if(handed)return;paintAppearanceRoot(doc,settings,media.matches);appearanceHeaderShells(doc,!!settings);};
-  const observer=new win.MutationObserver(paint);observer.observe(doc,{childList:true,subtree:true});paint();
+  const paint=()=>{if(handed)return;paintAppearanceRoot(doc,settings,media.matches);appearanceHeaderShells(doc,!!settings);if(settings)navigation.sync();else navigation.reset();};
+  const observer=new win.MutationObserver(paint);observer.observe(doc,{childList:true,subtree:true});doc.addEventListener('readystatechange',paint);paint();
   const ready=readAppearance(storage).then(value=>{settings=value;paint();return {settings:value};},error=>{settings=null;paint();return {error};});
-  return {get settings(){return settings;},ready,handoff(){handed=true;observer.disconnect();}};
+  return {get settings(){return settings;},ready,navigation,handoff(){handed=true;observer.disconnect();doc.removeEventListener('readystatechange',paint);}};
 }

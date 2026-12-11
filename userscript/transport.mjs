@@ -1,10 +1,10 @@
-export async function userscriptTransport(gm,{id=crypto.randomUUID(),metadata,cryptoApi=crypto,prefix='nsf-us-v1:',pollMs=1500,timeoutMs=35000}={}){
+export async function userscriptTransport(gm,{id=crypto.randomUUID(),metadata,cryptoApi=crypto,prefix='nsf-us-v1:',pollMs=1500,timeoutMs=35000,canCollect=()=>false}={}){
  const subtle=cryptoApi.subtle,encoder=new TextEncoder(),decoder=new TextDecoder();
  const pair=await subtle.generateKey({name:'ECDH',namedCurve:'P-256'},false,['deriveKey']);
  const publicKey=await subtle.exportKey('jwk',pair.publicKey),peerKey=prefix+'peer:'+id;
  const b64=bytes=>{let out='';for(let at=0;at<bytes.length;at+=16384){const chunk=[];for(let i=at;i<Math.min(at+16384,bytes.length);i++)chunk.push(bytes[i]);out+=String.fromCharCode(...chunk);}return btoa(out);};
  const un64=text=>{const value=atob(text),out=new Uint8Array(value.length);for(let i=0;i<value.length;i++)out[i]=value.charCodeAt(i);return out;};
- const pending=new Map(),handling=new Set(),keys=new Map();let handler,closed=false,paused=false,scanning=false;
+ const pending=new Map(),handling=new Set(),keys=new Map();let handler,closed=false,paused=false,scanning=false,collecting=false;
  const publish=()=>closed?Promise.resolve():gm.setValue(peerKey,{id,publicKey,...metadata(),seen:Date.now()});
  await publish();
  async function peers(){return (await Promise.all((await gm.listValues()).filter(k=>k.startsWith(prefix+'peer:')).map(k=>gm.getValue(k)))).filter(p=>p?.publicKey&&p.seen>Date.now()-60000);}
@@ -40,12 +40,18 @@ export async function userscriptTransport(gm,{id=crypto.randomUUID(),metadata,cr
  }
  let listener,interval,heartbeat;
  async function collect(){
-  if(closed)return;
-  for(const k of await gm.listValues()){
+  if(closed||paused||collecting||!canCollect())return;
+  collecting=true;
+  try{for(const k of await gm.listValues()){
+   if(closed||paused||!canCollect())return;
    if(![prefix+'mail:',prefix+'peer:',prefix+'open:'].some(p=>k.startsWith(p)))continue;
    const item=await gm.getValue(k);
-   if(item?.expires<Date.now()||k.startsWith(prefix+'peer:')&&item?.seen<Date.now()-300000){await gm.deleteValue(k);if(k.startsWith(prefix+'peer:'))await gm.deleteValue(prefix+'wake:'+item.id);}
-  }
+   if(closed||paused||!canCollect())return;
+   if(item?.expires<Date.now()||k.startsWith(prefix+'peer:')&&item?.seen<Date.now()-300000){
+    await gm.deleteValue(k);
+    if(!closed&&!paused&&canCollect()&&k.startsWith(prefix+'peer:'))await gm.deleteValue(prefix+'wake:'+item.id);
+   }
+  }}finally{collecting=false;}
  }
  function start(){listener=gm.addValueChangeListener(prefix+'wake:'+id,()=>void scan());interval=setInterval(()=>void scan(),pollMs);heartbeat=setInterval(()=>{void publish().catch(()=>{});void collect().catch(()=>{});},15000);}
  function stop(){clearInterval(interval);clearInterval(heartbeat);gm.removeValueChangeListener(listener);for(const p of pending.values()){clearTimeout(p.timer);p.reject(Error('页面已关闭或挂起'));}pending.clear();}
@@ -55,5 +61,5 @@ export async function userscriptTransport(gm,{id=crypto.randomUUID(),metadata,cr
   const request=cryptoApi.randomUUID(),timer=setTimeout(()=>{pending.delete(request);reject(Error('后台响应超时，请保留数据并刷新页面重试'));},limit);
   pending.set(request,{to,resolve,reject,timer});void send(to,{request,value},limit).catch(error=>{clearTimeout(timer);pending.delete(request);reject(error);});
  });
- return {id,call,peers,publish,onMessage:fn=>{handler=fn;void scan();},pause:async()=>{paused=true;stop();await publish();},resume:async()=>{if(closed||!paused)return;paused=false;await publish();start();void scan();},close:async()=>{closed=true;stop();keys.clear();await gm.deleteValue(peerKey);await gm.deleteValue(prefix+'wake:'+id);}};
+ return {id,call,peers,publish,collect,onMessage:fn=>{handler=fn;void scan();},pause:async()=>{paused=true;stop();await publish();},resume:async()=>{if(closed||!paused)return;paused=false;await publish();start();void scan();},close:async()=>{closed=true;stop();keys.clear();await gm.deleteValue(peerKey);await gm.deleteValue(prefix+'wake:'+id);}};
 }

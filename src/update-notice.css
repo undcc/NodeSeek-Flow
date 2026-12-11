@@ -39,3 +39,6 @@
 .flow-update-notice .flow-update-trigger .version{display:inline;font-size:inherit}
 .flow-update-notice .flow-update-error,.flow-version-history .flow-update-error{font-size:var(--flow-type-12);color:var(--muted);margin:12px 0}
 .flow-version-history{padding-bottom:8px}
+
+.flow-version-history .flow-version-group-title{margin:0 0 12px;font-size:var(--flow-type-14);line-height:1.6;font-weight:600;color:var(--text)}
+.flow-version-history .flow-version-entry ul:empty{display:none}

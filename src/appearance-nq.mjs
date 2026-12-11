@@ -1,25 +1,26 @@
 // UI in the isolated world; NQ and the native editor retain their own business logic.
-export function appearanceNq(doc,{api,account,visible=n=>!!n?.getClientRects().length&&!n.closest('[hidden]'),uuid=()=>crypto.randomUUID(),editorPage=()=>/^\/(?:new-discussion|post-\d+-\d+|notification)\/?$/.test(doc.defaultView.location.pathname)}){
+export function appearanceNq(doc,{api,account,access=null,visible=n=>!!n?.getClientRects().length&&!n.closest('[hidden]'),uuid=()=>crypto.randomUUID(),editorPage=()=>/^\/(?:new-discussion|post-\d+-\d+|notification)\/?$/.test(doc.defaultView.location.pathname)}){
  const w=doc.defaultView,mounts=new Map();let enabled=false,observer=null,frame=0,context='',target=null,dialog=null,range=null,pending=null,timer=null,imported=null;
  const el=(tag,cls,text)=>{const n=doc.createElement(tag);n.className=cls;if(text!==undefined)n.textContent=text;return n;};
+ let authorizing=null;
  const contextNow=()=>w.location.href+'|'+account();
  const cmd=(input,op,id,text)=>!input.dispatchEvent(new w.CustomEvent('flow-nq-range',{bubbles:true,cancelable:true,detail:JSON.stringify({op,id,text})}));
  const current=()=>enabled&&w.document===doc&&target?.input.isConnected&&context===contextNow()&&visible(target.input)&&mounts.get(target.root)===target;
  const valid=()=>!!(pending&&current()&&cmd(target.input,'check',pending.id));
- function busy(value){if(!dialog)return;dialog.querySelector('input').disabled=value;dialog.querySelector('[type=submit]').disabled=value;dialog.setAttribute('aria-busy',String(value));dialog.querySelector('[data-nq-cancel]').textContent=value?'取消导入':'取消';}
+ function busy(value){if(!dialog)return;dialog.querySelector('input').disabled=value;dialog.querySelector('[type=submit]').disabled=value;dialog.setAttribute('aria-busy',String(value));dialog.querySelector('[data-nq-cancel]').textContent=value&&pending?'取消导入':'取消';}
  function report(text,error=false,invalid=false){const n=dialog?.querySelector('[role=status]');if(n){n.textContent=text;n.dataset.error=String(error);dialog.querySelector('input').setAttribute('aria-invalid',String(invalid));}}
- function release(){clearTimeout(timer);timer=null;pending=null;busy(false);}
+ function release(){clearTimeout(timer);timer=null;pending=null;authorizing=null;busy(false);}
  function cancel(){const old=pending;release();if(old)void api({type:'nq:cancel',id:old.id,account:old.account}).catch(()=>{});}
  function close(){cancel();if(range&&target)cmd(target.input,'forget',range);range=null;dialog?.close();target?.button.setAttribute('aria-expanded','false');target?.button.focus({preventScroll:true});}
  function reset(){close();dialog?.remove();dialog=null;target=null;if(imported){imported.status.textContent='';if(!mounts.has(imported.root))imported.status.remove();}imported=null;}
  function button(label){const b=el('button','',label);b.type='button';return b;}
  function open(a){
-  if(pending)return;target=a;if(!current())return;range=uuid();
+  if(pending||authorizing)return;target=a;if(!current())return;range=uuid();void access?.refresh();
   if(!cmd(a.input,'remember',range)){a.status.textContent='编辑器尚未就绪，请稍后重试。';return;}
   if(!dialog){
    dialog=el('dialog','flow-nq-dialog');dialog.dataset.flowOwned='';dialog.setAttribute('aria-labelledby','flow-nq-title');
-   const form=el('form','flow-nq-form'),title=el('h3','','NQ 报告链接'),input=el('input','flow-nq-input'),state=el('p','flow-nq-status'),actions=el('div','flow-nq-actions'),cancelButton=button('取消'),submit=button('导入');
-   form.noValidate=true;title.id='flow-nq-title';input.id='flow-nq-url';input.type='url';input.required=true;input.placeholder='https://nodequality.com/r/…';input.autocomplete='off';input.spellcheck=false;input.setAttribute('aria-label','NQ 报告链接');state.id='flow-nq-status';input.setAttribute('aria-describedby',state.id);state.setAttribute('role','status');state.setAttribute('aria-live','polite');cancelButton.dataset.nqCancel='';submit.type='submit';submit.className='flow-nq-primary';actions.append(cancelButton,submit);form.append(title,input,state,actions);dialog.append(form);
+   const form=el('form','flow-nq-form'),title=el('h3','','NQ/TQ 报告链接'),input=el('input','flow-nq-input'),state=el('p','flow-nq-status'),actions=el('div','flow-nq-actions'),cancelButton=button('取消'),submit=button('导入');
+   form.noValidate=true;title.id='flow-nq-title';input.id='flow-nq-url';input.type='url';input.required=true;input.placeholder='粘贴 NQ 或 TQ 报告链接';input.autocomplete='off';input.spellcheck=false;input.setAttribute('aria-label','NQ/TQ 报告链接');state.id='flow-nq-status';input.setAttribute('aria-describedby',state.id);state.setAttribute('role','status');state.setAttribute('aria-live','polite');cancelButton.dataset.nqCancel='';submit.type='submit';submit.className='flow-nq-primary';actions.append(cancelButton,submit);form.append(title,input,state,actions);dialog.append(form);
    input.addEventListener('input',()=>{if(input.getAttribute('aria-invalid')==='true')report('');});
    cancelButton.addEventListener('click',close);dialog.addEventListener('cancel',event=>{event.preventDefault();event.stopPropagation();close();});dialog.addEventListener('click',event=>event.stopPropagation());
    form.addEventListener('submit',event=>{event.preventDefault();void begin(input.value);});
@@ -28,11 +29,26 @@ export function appearanceNq(doc,{api,account,visible=n=>!!n?.getClientRects().l
   report('');if(imported)imported.status.textContent='';imported=null;a.status.textContent='';dialog.showModal();a.button.setAttribute('aria-expanded','true');dialog.querySelector('input').focus();
  }
  async function begin(value){
-  if(pending||!current())return;let url;try{url=nqReportURL(value);}catch(e){report(e.message,true,true);dialog.querySelector('input').focus();return;}
+  if(pending||authorizing||!current())return;let url;try{url=nqReportURL(value);}catch(e){report(e.message,true,true);dialog.querySelector('input').focus();return;}
   if(!range||!cmd(target.input,'check',range)){report('正文已变化，请关闭窗口后重新选择插入位置。',true);return;}
-  const task={id:range,url,account:account()};pending=task;busy(true);report('正在打开 NQ 报告页…');
-  timer=setTimeout(()=>{if(pending===task){cancel();report('导入超时，正文未改动。请检查 NQ 页面后重试。',true);}},110000);
-  try{await api({type:'nq:start',...task});}catch(e){if(pending===task){cancel();report(e.message||'导入未完成，正文未改动。',true);}}
+  const authRange=range,authContext=contextNow();
+  try{
+   const request=access?.prepare(url);
+   if(request){
+    const ticket={};authorizing=ticket;busy(true);report('正在申请 TQ 网站权限…');
+    const result=await request;
+    if(authorizing!==ticket)return;
+    authorizing=null;busy(false);
+    if(!current()||range!==authRange||authContext!==contextNow())return;
+    if(!result.ready){report(result.message||'请授权后再次点击导入。');return;}
+    if(!cmd(target.input,'check',range)){report('正文已变化，请关闭窗口后重新选择插入位置。',true);return;}
+   }
+  }catch(e){
+   if(current()&&range===authRange&&authContext===contextNow()){authorizing=null;busy(false);report(e.message||'授权未完成，请重试。',true);}return;
+  }
+  const task={id:range,url,account:account()};pending=task;busy(true);report(url.startsWith('https://tcpquality.ibsgss.uk/')?'正在打开 TQ 报告页…':'正在打开 NQ 报告页…');
+  timer=setTimeout(()=>{if(pending===task){cancel();report('导入超时，正文未改动。请检查报告页面后重试。',true);}},110000);
+  try{await api({type:'nq:start',...task});}catch(e){if(pending===task){cancel();void access?.refresh();report(e.message||'导入未完成，正文未改动。',true);}}
  }
  function message(m){
   if(m.type==='nq:images'){
@@ -56,8 +72,13 @@ export function appearanceNq(doc,{api,account,visible=n=>!!n?.getClientRects().l
   return {ok:false};
  }
  function mount(root,input,bar){
-  const b=button('一键导入 NQ'),group=el('span','flow-nq-tools'),phrases=bar.querySelector('.flow-qp-trigger');b.className='flow-nq-trigger';b.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-4-4 4 4 4-4"/><path d="M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg><span>一键导入 NQ</span>';b.dataset.flowOwned='';b.setAttribute('aria-haspopup','dialog');b.setAttribute('aria-expanded','false');b.setAttribute('aria-label','一键导入 NQ');if(root.matches('.message-input'))b.dataset.flowTip='一键导入 NQ';group.dataset.flowOwned='';bar.insertBefore(group,phrases);if(phrases)group.append(phrases);group.append(b);
+  const b=button('一键导入NQ/TQ'),group=el('span','flow-nq-tools'),phrases=bar.querySelector('.flow-qp-trigger');b.className='flow-nq-trigger';b.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-4-4 4 4 4-4"/><path d="M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg><span>一键导入NQ/TQ</span>';b.dataset.flowOwned='';b.setAttribute('aria-haspopup','dialog');b.setAttribute('aria-expanded','false');b.setAttribute('aria-label','一键导入NQ/TQ');if(root.matches('.message-input'))b.dataset.flowTip='一键导入NQ/TQ';group.dataset.flowOwned='';bar.insertBefore(group,phrases);if(phrases)group.append(phrases);group.append(b);
   const status=imported?.root===root?imported.status:el('p','flow-nq-inline-status');status.dataset.flowOwned='';status.setAttribute('role','status');bar.after(status);const a={root,input,bar,button:b,group,status};mounts.set(root,a);
+  group.addEventListener('focusin',event=>{
+   if(event.target.parentElement!==group||!event.target.matches('button'))return;
+   const item=event.target.getBoundingClientRect(),box=group.getBoundingClientRect();
+   group.scrollLeft+=item.left<box.left?item.left-box.left:item.right>box.right?item.right-box.right:0;
+  });
   b.addEventListener('mousedown',e=>{e.preventDefault();e.stopPropagation();});b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();open(a);});
  }
  function unmount(a){

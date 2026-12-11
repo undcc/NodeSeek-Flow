@@ -17,3 +17,4 @@ Build-only tools are installed by npm and are not bundled into the extension or 
 | --- | --- | --- |
 | @babel/parser | 7.29.12 | [MIT](https://github.com/babel/babel/blob/main/LICENSE) |
 | prettier | 2.8.8 | [MIT and included third-party notices](https://github.com/prettier/prettier/blob/2.8.8/LICENSE) |
+| esbuild | 0.28.2 | [MIT](https://github.com/evanw/esbuild/blob/v0.28.2/LICENSE.md) |

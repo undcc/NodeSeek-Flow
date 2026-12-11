@@ -4,12 +4,13 @@ import {createHash} from 'node:crypto';
 import {parse} from '@babel/parser';
 import prettier from 'prettier';
 import {buildUserscript} from './build.mjs';
+import {greasyForkNotice,mountGreasyForkNotice,startGreasyForkNotice} from './greasyfork-notice.mjs';
 
 const root=new URL('../',import.meta.url);
 const cssNames=['appearanceCSS','settingsCSS','connectCSS','nqCSS'];
 const nativeNames=['message-composer-native.js','platform-stickers-native.js'];
 const hash=value=>createHash('sha256').update(value).digest('hex');
-const format=value=>prettier.format(value,{parser:'babel',printWidth:100,useTabs:true});
+const format=value=>prettier.format(value,{parser:'babel',printWidth:120,useTabs:true});
 const nativeCode=value=>'"("+(function(){\n'+value+'\n}).toString()+")();"';
 function walk(value,visit){
  if(!value||typeof value!=='object')return;
@@ -25,23 +26,40 @@ function replace(source,edits){
  return source;
 }
 
-export function loadGreasyForkResources(read,names,counts){
+export function loadGreasyForkLibraries(read){
+ function load(name,key){
+  const source=read(name);
+  if(typeof source!=='string'||!source.trim())throw Error('Missing userscript library resource');
+  const module={exports:{}};
+  new Function('module','exports',source)(module,module.exports);
+  const value=module.exports[key];if(typeof value!=='function')throw Error('Invalid userscript library export');
+  return value;
+ }
+ return {Terminal:load('flowXterm','Terminal'),RE2JS:load('flowRE2','RE2JS')};
+}
+
+export function loadGreasyForkResources(read,names,counts,deferred=false){
  const css={};
  for(const [key,name]of Object.entries(names.css)){
-  const value=read(name);
-  if(typeof value!=='string'||!value.trim())throw Error('Missing stylesheet resource');
-  css[key]=value;
+  Object.defineProperty(css,key,{enumerable:true,get(){const value=read(name);if(typeof value!=='string'||!value.trim())throw Error('Missing stylesheet resource');return value;}});
  }
- const emojis=JSON.parse(read(names.emojis));
+ let loaded;
+ function catalog(){
+ if(loaded)return loaded;
+ const {images,...emojis}=JSON.parse(read(names.emojis));
+ if(!images||!Object.keys(images).length||!Object.values(images).every(value=>typeof value==='string'&&/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(value)))throw Error('Invalid image resource');
  if(emojis?.version!==1||!Array.isArray(emojis.PLATFORM_STICKERS)||emojis.PLATFORM_STICKERS.length!==counts.groups||
   !emojis.PLATFORM_STICKERS.every(group=>typeof group.id==='string'&&typeof group.name==='string'&&typeof group.prefix==='string'&&Array.isArray(group.items)&&group.items.every(item=>typeof item.id==='string'&&typeof item.name==='string'&&typeof item.shortcode==='string'&&typeof item.url==='string'&&item.url.startsWith('https://')))||
   emojis.PLATFORM_STICKERS.reduce((n,group)=>n+group.items.length,0)!==counts.stickers||
   !Array.isArray(emojis.UNICODE_EMOJI?.items)||emojis.UNICODE_EMOJI.items.length!==counts.unicode||
   !emojis.UNICODE_EMOJI.items.every(item=>typeof item.id==='string'&&typeof item.name==='string'&&typeof item.value==='string'&&typeof item.section==='string'))throw Error('Invalid emoji resource');
- return {css,emojis};
+ return loaded={emojis,images};
+ }
+ if(!deferred){for(const key of Object.keys(css))void css[key];catalog();}
+ return {css,get emojis(){return catalog().emojis;},get images(){return catalog().images;}};
 }
 
-export async function buildGreasyFork(files,{resourceBase,local=false}={}){
+export async function buildGreasyFork(files,{resourceBase,local=false,maintenanceNotice=true}={}){
  const base=new URL(resourceBase);
  assert(!base.username&&!base.password&&!base.search&&!base.hash&&base.pathname.endsWith('/'),'Invalid resource base');
  assert(base.protocol==='https:'||(local&&base.protocol==='http:'&&base.hostname==='127.0.0.1'),'HTTPS resource base required');
@@ -68,7 +86,16 @@ export async function buildGreasyFork(files,{resourceBase,local=false}={}){
   edits.push({start:node.start,end:node.end,text:'flowResources.css.'+name});
  }
  const nativeNode=property('nativeScripts'),scripts=JSON.parse(source.slice(nativeNode.start,nativeNode.end));
- const catalog={version:1};let datasets=0;
+ const images={},imageNames=new Map();
+ const imageReference=value=>{if(!imageNames.has(value)){const name='image'+imageNames.size;imageNames.set(value,name);images[name]=value;}return 'flowResources.images.'+imageNames.get(value);};
+ walk(parse(source),node=>{
+  if(node.type==='StringLiteral'&&/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(node.value))edits.push({start:node.start,end:node.end,text:imageReference(node.value)});
+  if(node.type==='TemplateElement'){
+   const text=node.value.raw.replace(/data:image\/png;base64,[A-Za-z0-9+/]+={0,2}/g,value=>'${'+imageReference(value)+'}');
+   if(text!==node.value.raw)edits.push({start:node.start,end:node.end,text});
+  }
+ });
+ const catalog={version:1,images};let datasets=0;
  for(const script of scripts){
   const replacements=[];
   walk(parse(script.code),node=>{
@@ -95,20 +122,31 @@ export async function buildGreasyFork(files,{resourceBase,local=false}={}){
  ]){
   const content=await readFile(new URL(path,root));
   if(name==='xterm')assert.equal(content.toString(),xterm);
-  const sha256=hash(content);libraries.push({name,url:url+'#sha256='+sha256,sha256,content});
+  const sha256=hash(content);libraries.push({name,resourceName:name==='xterm'?'flowXterm':'flowRE2',url:url+'?flow-resource=1#sha256='+sha256,sha256,content});
  }
  const counts={groups:catalog.PLATFORM_STICKERS.length,stickers:catalog.PLATFORM_STICKERS.reduce((n,g)=>n+g.items.length,0),unicode:catalog.UNICODE_EMOJI.items.length};
- const dependencies='const FlowGreasyForkDeps={Terminal:globalThis.Terminal,RE2JS:globalThis.RE2JS?.RE2JS};\nif(typeof FlowGreasyForkDeps.Terminal!=="function"||typeof FlowGreasyForkDeps.RE2JS!=="function")throw Error("Missing userscript library");\n';
+ const dependencies='const FlowGreasyForkDeps=('+loadGreasyForkLibraries.toString()+')(GM_getResourceText);\n';
  const resources='const flowResources=('+loadGreasyForkResources.toString()+')(GM_getResourceText,'+JSON.stringify(resourceNames)+','+JSON.stringify(counts)+');\n';
  assert.equal(source.slice(build.start-6,build.start),'const ');
  edits.push({start:build.start-6,end:build.start-6,text:dependencies+resources});
  const end=source.indexOf('const adapter=',build.end);assert(end>build.end);
- const inject='for(const script of build.nativeScripts){if('+JSON.stringify(nativeNames)+'.includes(script.name))script.code="(()=>{const FlowGreasyForkEmoji="+JSON.stringify(flowResources.emojis)+";\\n"+script.code+"\\n})();";}\n';
+ const inject='const flowEmojiJSON=JSON.stringify(flowResources.emojis);\nfor(const script of build.nativeScripts){if('+JSON.stringify(nativeNames)+'.includes(script.name))script.code="(()=>{const FlowGreasyForkEmoji="+flowEmojiJSON+";\\n"+script.code+"\\n})();";}\n';
  edits.push({start:end,end,text:inject});
  let output=replace(source,edits);
- const header=['// @homepageURL https://github.com/undcc/NodeSeek-Flow','// @supportURL https://github.com/undcc/NodeSeek-Flow/issues',...libraries.map(library=>'// @require '+library.url),...assets.map(asset=>'// @resource '+asset.name+' '+asset.url),'// @grant GM_getResourceText'].join('\n');
+ if(maintenanceNotice){
+  let launch;
+  walk(parse(output),node=>{
+   if(node.type==='ExpressionStatement'&&node.expression.type==='AwaitExpression'&&node.expression.argument.callee?.object?.name==='adapter'&&node.expression.argument.callee?.property?.name==='startUserscript')launch=node;
+  });
+  assert(launch,'Expected userscript startup');
+  const info='{isIncognito:!!GM_info.isIncognito,updateURL:GM_info.scriptUpdateURL||GM_info.script?.updateURL,downloadURL:GM_info.script?.downloadURL}';
+  const data=JSON.stringify(greasyForkNotice);
+  const call='('+startGreasyForkNotice.toString()+')(window,{getValue:GM_getValue,setValue:GM_setValue,info:'+info+'},'+data+','+mountGreasyForkNotice.toString()+');';
+  output=replace(output,[{start:launch.start,end:launch.end,text:'if('+output.slice(launch.expression.start,launch.expression.end)+'){'+call+'}'}]);
+ }
+ const header=['// @homepageURL https://github.com/undcc/NodeSeek-Flow','// @supportURL https://github.com/undcc/NodeSeek-Flow/issues',...libraries.map(library=>'// @resource '+library.resourceName+' '+library.url),...assets.map(asset=>'// @resource '+asset.name+' '+asset.url),'// @grant GM_getResourceText'].join('\n');
  output=output.replace('// ==/UserScript==',header+'\n// ==/UserScript==');
  output=format(output);
- assert(Buffer.byteLength(output)<2000000,'Greasy Fork candidate exceeds the conservative size budget');
+ assert(Buffer.byteLength(output)<=2000000,'Greasy Fork candidate exceeds the 2 MB script limit');
  return {manifest:original.manifest,output,assets,libraries,counts,local,resourceBase:base.href,sha256:hash(output)};
 }

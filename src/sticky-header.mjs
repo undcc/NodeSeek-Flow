@@ -16,8 +16,8 @@ export function stickyHeaderLayout(doc,selector='header:has(#nsk-head)'){
     if(next===header){if(!enabled)stop();return;}
     stop();header=next;
     if(!header)return;
-    if(win.ResizeObserver){observer=new win.ResizeObserver(measure);observer.observe(header);}
-    win.addEventListener('resize',measure);measure();
+    if(win.ResizeObserver){observer=new win.ResizeObserver(measure);observer.observe(header);}else measure();
+    win.addEventListener('resize',measure);
   }
   return {sync,dispose(){enabled=false;stop();}};
 }

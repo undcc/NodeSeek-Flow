@@ -1,6 +1,8 @@
+import {BROWSING_TIME_KEY} from './browsing-time-core.mjs';
 import {RECENT_HISTORY_KEY} from './recent-history-core.mjs';
 import {recentHistoryClearPatch} from './recent-history-store.mjs';
-import {settingsPageSender} from './appearance-core.mjs';
+import {browsingTimeClearPatch} from './browsing-time-store.mjs';
+import {readAppearance,settingsPageSender} from './appearance-core.mjs';
 import {CONFIGURATION_KEYS,configurationSnapshot,configurationDefaults,configurationRevisions} from './configuration-registry.mjs';
 import {configurationFile,configurationDecode} from './configuration-backup.mjs';
 import {extensionVersion} from './extension-version.mjs';
@@ -18,7 +20,7 @@ export function configurationEqual(a,b){
  const keys=Object.keys(a);return keys.length===Object.keys(b).length&&keys.every(k=>Object.hasOwn(b,k)&&configurationEqual(a[k],b[k]));
 }
 export function configurationStore(storage,{now=()=>new Date(),version=extensionVersion}={}){
- const transactionKeys=[...CONFIGURATION_KEYS,RECENT_HISTORY_KEY];
+ const transactionKeys=[...CONFIGURATION_KEYS,RECENT_HISTORY_KEY,BROWSING_TIME_KEY];
  let queue=Promise.resolve();
  async function restore(journal){
   if(!journal||journal.version!==1||!journal.before||typeof journal.before!=='object'||!Array.isArray(journal.missing)||Object.keys(journal.before).some(k=>!transactionKeys.includes(k))||journal.missing.some(k=>!transactionKeys.includes(k)))throw Error('配置恢复记录损坏，请保留本地数据');
@@ -42,17 +44,23 @@ export function configurationStore(storage,{now=()=>new Date(),version=extension
   const last=(await storage.get(CONFIGURATION_RECEIPT))[CONFIGURATION_RECEIPT];
   if(last?.id===message.id){if(last.kind!==kind)throw Error('配置操作标识冲突');if(!last.success)throw Error('上次操作未完成，原配置已恢复，请重新操作');return last;}
   const parsed=kind==='reset'?configurationDefaults():configurationDecode(message.text);
-  const cleared=parsed.nseAppearance.settings.recordRecentHistory===false?await recentHistoryClearPatch(storage):{};
+  const cleared={...(parsed.nseAppearance.settings.recordRecentHistory===false?await recentHistoryClearPatch(storage):{}),...((parsed.nseAppearance.settings.showBrowsingStats===false||(await readAppearance(storage)).showBrowsingStats===false)?await browsingTimeClearPatch(storage,()=>now().getTime()):{})};
   const keys=[...CONFIGURATION_KEYS,...Object.keys(cleared)],before=await storage.get(keys),target={...configurationRevisions(parsed,before),...cleared};
-  const journal={version:1,id:message.id,kind,before,missing:keys.filter(k=>!Object.hasOwn(before,k))};
-  // Publish settings atomically; retain the journal for rollback.
-
+  return publish(target,{id:message.id,kind});
+ }
+ async function publish(target,{id=crypto.randomUUID(),kind='preferences'}={}){
+  const keys=Object.keys(target);if(keys.some(key=>!transactionKeys.includes(key)))throw Error('配置字段无效');
+  const before=await storage.get(keys);
+  const journal={version:1,id,kind,before,missing:keys.filter(k=>!Object.hasOwn(before,k))};
+  // Keep the journal until every storage key has been verified.
   await storage.set({[CONFIGURATION_JOURNAL]:journal});
-  const receipt={id:message.id,kind,success:true,at:now().toISOString()};
+  const receipt={id,kind,success:true,at:now().toISOString()};
   try{
-   await storage.set({...target,[CONFIGURATION_RECEIPT]:receipt,[CONFIGURATION_JOURNAL]:null});
+   await storage.set({...target,[CONFIGURATION_RECEIPT]:receipt});
    const saved=await storage.get([...keys,CONFIGURATION_RECEIPT,CONFIGURATION_JOURNAL]);
-   if(keys.some(k=>!configurationEqual(saved[k],target[k]))||saved[CONFIGURATION_RECEIPT]?.id!==message.id||saved[CONFIGURATION_JOURNAL])throw Error('配置写入校验失败');
+   if(keys.some(k=>!configurationEqual(saved[k],target[k]))||saved[CONFIGURATION_RECEIPT]?.id!==id||saved[CONFIGURATION_JOURNAL]?.id!==id)throw Error('配置写入校验失败');
+   await storage.set({[CONFIGURATION_JOURNAL]:null});
+   if((await storage.get(CONFIGURATION_JOURNAL))[CONFIGURATION_JOURNAL])throw Error('配置写入校验失败');
    return receipt;
   }catch(error){
    // Recreate the marker if the publication completed but acknowledgement failed.
@@ -60,5 +68,5 @@ export function configurationStore(storage,{now=()=>new Date(),version=extension
    throw Error('配置未保存，原配置已恢复：'+error.message);
   }
  }
- return {run,execute:dispatch,dispatch:message=>run(()=>dispatch(message)),recover:()=>run(()=>undefined)};
+ return {run,publish,execute:dispatch,dispatch:message=>run(()=>dispatch(message)),recover:()=>run(()=>undefined)};
 }

@@ -3,7 +3,7 @@ export function appearanceQuickPhrases(doc,{api,account,visible=n=>!!n?.getClien
  const w=doc.defaultView,mounts=new Map();
  let enabled=false,observer=null,frame=0,context='',target=null,popup=null,trigger=null,range=null;
  let state={revision:0,entries:[]},loaded=false,mode='list',editing=null,focusId=null,listScroll=0,busy=false,epoch=0,readVersion=0,keyboard=false,readError='';
- const errors={'数据已恢复，请刷新当前页面后再编辑':'数据已恢复，请先保留输入内容，再刷新页面后编辑。','无法读取备份状态，请刷新页面':'无法读取备份状态，请先保留输入内容，再刷新页面。',phrases_duplicate:'这条常用语已存在。',phrases_conflict:'这条常用语已在其他页面修改或删除。输入已保留，请取消后重新编辑。',phrases_capacity:'常用语空间已满，请删除不再需要的内容后重试。',phrases_text:'请输入 1～10000 字的常用语。',phrases_data:'常用语数据暂不可用，原数据已保留。'};
+ const errors={backup_generation_stale:'数据已恢复，请先保留输入内容，再刷新页面后编辑。','数据已恢复，请刷新当前页面后再编辑':'数据已恢复，请先保留输入内容，再刷新页面后编辑。','无法读取备份状态，请刷新页面':'无法读取备份状态，请先保留输入内容，再刷新页面。',phrases_duplicate:'这条常用语已存在。',phrases_conflict:'这条常用语已在其他页面修改或删除。输入已保留，请取消后重新编辑。',phrases_capacity:'常用语空间已满，请删除不再需要的内容后重试。',phrases_text:'请输入 1～10000 字的常用语。',phrases_data:'常用语数据暂不可用，原数据已保留。'};
  const el=(tag,cls,text)=>{const n=doc.createElement(tag);n.className=cls;if(text!==undefined)n.textContent=text;return n;};
  const glyphs={add:'<path d="M12 5v14M5 12h14"/>',edit:'<path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15l-1 6Z"/>',delete:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7"/>'};
  function button(action,label,cls='flow-qp-icon'){
@@ -51,7 +51,7 @@ export function appearanceQuickPhrases(doc,{api,account,visible=n=>!!n?.getClien
   error.id='flow-qp-error';error.hidden=false;error.textContent=message;popup.querySelector('textarea')?.setAttribute('aria-describedby',error.id);position();
  }
  const connectionError=e=>/Extension context invalidated|扩展连接已更新/i.test(e?.message||'')?'插件已更新，请先保留未保存的内容，再刷新页面。':/Receiving end does not exist|Could not establish connection|message port closed|message channel closed/i.test(e?.message||'')?'扩展连接已断开，请先保留未保存的内容，再刷新页面。':'';
- const explain=e=>connectionError(e)||errors[e.message]||'未能保存，请重试。输入的内容仍在这里。';
+ const explain=e=>connectionError(e)||errors[e.code||e.message]||'未能保存，请重试。输入的内容仍在这里。';
  function canSave(){const value=popup?.querySelector('textarea')?.value;return loaded&&!busy&&!!value?.trim()&&value.length<=10000&&(!editing||value!==editing.text);}
  function saveState(){const save=popup?.querySelector('.flow-qp-primary');if(save)save.disabled=!canSave();}
  async function read(){
@@ -59,7 +59,7 @@ export function appearanceQuickPhrases(doc,{api,account,visible=n=>!!n?.getClien
   try{const next=await api({type:'quick-phrases:get',account:account()});if(token!==readVersion||at!==epoch||!enabled)return;state=next;loaded=true;
    if(readError){const error=popup?.querySelector('.flow-qp-error');if(error?.textContent===readError){error.hidden=true;error.textContent='';popup.querySelector('textarea')?.removeAttribute('aria-describedby');}readError='';}
    if(mode==='list'&&popup?.open){rememberList();const focused=popup.contains(doc.activeElement);render(focused);}else saveState();
-  }catch(e){if(token===readVersion&&at===epoch){loaded=false;readError=connectionError(e)||errors[e.message]||'常用语暂不可用，请关闭后重试。';if(mode==='list'){popup?.querySelector('.flow-qp-empty')?.remove();popup?.querySelectorAll('button').forEach(b=>b.disabled=true);}showError(readError);saveState();}}
+  }catch(e){if(token===readVersion&&at===epoch){loaded=false;readError=connectionError(e)||errors[e.code||e.message]||'常用语暂不可用，请关闭后重试。';if(mode==='list'){popup?.querySelector('.flow-qp-empty')?.remove();popup?.querySelectorAll('button').forEach(b=>b.disabled=true);}showError(readError);saveState();}}
  }
  async function mutate(op,extra){
   if(busy||!current(target)||!loaded)return false;const at=epoch;busy=true;saveState();

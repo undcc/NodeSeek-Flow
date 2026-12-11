@@ -2,6 +2,7 @@
 
 
 html[data-flow-style] #nsk-head .search-box input{font-family:inherit;font-size:var(--flow-type-13);line-height:1.5}
+html[data-flow-style="dark"] #nsk-head .search-box #search-site2::placeholder{color:var(--flow-muted);opacity:1}
 html[data-flow-style] #nsk-head .nav-menu{font-size:var(--flow-type-14);font-weight:500}
 html[data-flow-style] .flow-categories.nsk-panel{padding:14px 0 12px!important;border-bottom:1px solid var(--flow-line)!important}
 html[data-flow-style] .flow-categories li>a{padding:5px 9px!important}
@@ -92,6 +93,9 @@ html[data-flow-style] #nsk-right-panel-container .nsk-panel:has(a[href="/signIn.
 html[data-flow-style] #nsk-right-panel-container .nsk-panel:has(a[href="/signIn.html"]) .small-margin:last-child{margin-bottom:0}
 html[data-flow-style] #nsk-right-panel-container :is(a[href="/signIn.html"],a[href="/register.html"]).btn{height:auto;padding:7px 16px;border:1px solid var(--flow-line);border-radius:6px;box-shadow:none;line-height:1.6;font-size:var(--flow-type-12);font-weight:500;background:var(--flow-text);color:var(--flow-surface)!important}
 html[data-flow-style] #nsk-right-panel-container a[href="/register.html"].btn{background:var(--flow-surface);color:var(--flow-text)!important}
+/* Native dark buttons force their background, including on hover. */
+html[data-flow-style="dark"] #nsk-right-panel-container a[href="/signIn.html"].btn{background-color:var(--flow-text)!important}
+html[data-flow-style="dark"] #nsk-right-panel-container a[href="/register.html"].btn{background-color:var(--flow-surface)!important}
 html[data-flow-style] .nsk-panel:has(.nsk-new-member-board)>div:not(.nsk-new-member-board){padding:0!important;font-size:var(--flow-type-12);color:var(--flow-muted)}
 html[data-flow-style] .nsk-new-member-board{padding:0;gap:14px 7px}
 html[data-flow-style] .nsk-new-member-board .avatar-normal{width:34px;height:34px;margin-bottom:5px;border-radius:7px}

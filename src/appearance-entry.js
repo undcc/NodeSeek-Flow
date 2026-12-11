@@ -1,3 +1,6 @@
+import {appearanceBrowsingTime} from './appearance-browsing-time.mjs';
+import {appearanceSearchHighlights} from './appearance-search-highlights.mjs';
+import {commentLinkPreview} from './appearance-comment-link-preview.mjs';
 import {postOpening} from './post-opening.mjs';
 import {installSearchRecordsClient} from './search-records-client.mjs';
 import {stickyHeaderLayout} from './sticky-header.mjs';
@@ -24,14 +27,15 @@ if(flowInitialize&&!flowClaimed){
 if (flowClaimed) {
   // The realm guard also prevents repeated setup within the current sandbox.
   globalThis.__nodeSeekFlowAppearance=true;
-  let settings=null,request=0,pendingStatus='',authoritative=false,previewDisposed=false,suspended=false;
+  let settings=null,request=0,pendingStatus='',authoritative=false,previewDisposed=false,suspended=false,parsedFrame=false;
   let previewInitialized=!flowFrame,previewCancel=null,previewAgain=false,previewFollowup=null,readingValue,readingPending=false;
   flowTooltips(document,{enabled:()=>document.documentElement.hasAttribute('data-flow-style')});
   const earlyAppearance=globalThis.__flowAppearanceBoot;earlyAppearance?.handoff();
   let initialAppearance=earlyAppearance?.ready;
   const stickyHeader=stickyHeaderLayout(document);
-  const media=matchMedia('(prefers-color-scheme: dark)'),adapter=appearanceDOM(document,{quickNavigationOptions:{readCollapsed:()=>settings?.quickNavCollapsed===true,saveCollapsed:async value=>{try{await api({type:'appearance:patch',patch:{quickNavCollapsed:value}});await load();}catch(error){showStatus('快捷导航状态保存失败：'+error.message);throw error;}}}}),postLinks=postOpening(document,{preview:flowFrame}),recent=appearanceRecentHistory(document,{topLevel:flowTop,onPreview:(...args)=>preview.openPost(...args)}),preview=topicPreview(document,{onView:recent.previewChanged}),levels=userLevels(document,{notificationAccount:userTagsAccount,cacheClient:levelCacheClient(message=>chrome.runtime.sendMessage(message))}),hot=appearanceHotRanking(document,{topLevel:flowTop,onPreview:preview.openPost}),attendance=appearanceAttendance(document,{topLevel:flowTop,afterBalance:()=>{if(!previewDisposed&&!suspended&&settings)adapter.sync();}});
+  const media=matchMedia('(prefers-color-scheme: dark)'),adapter=appearanceDOM(document,{navigation:earlyAppearance?.navigation,quickNavigationOptions:{readCollapsed:()=>settings?.quickNavCollapsed===true,saveCollapsed:async value=>{try{await api({type:'appearance:patch',patch:{quickNavCollapsed:value}});await load();}catch(error){showStatus('快捷导航状态保存失败：'+error.message);throw error;}}}}),postLinks=postOpening(document,{preview:flowFrame}),recent=appearanceRecentHistory(document,{topLevel:flowTop,onPreview:(...args)=>preview.openPost(...args)}),preview=topicPreview(document,{onView:doc=>{recent.previewChanged(doc);browsing.previewChanged(doc);}}),levels=userLevels(document,{notificationAccount:userTagsAccount,cacheClient:levelCacheClient(message=>chrome.runtime.sendMessage(message))}),hot=appearanceHotRanking(document,{topLevel:flowTop,onPreview:preview.openPost}),attendance=appearanceAttendance(document,{topLevel:flowTop,afterBalance:()=>{if(!previewDisposed&&!suspended&&settings)adapter.sync();}});
   const accountCache=appearanceAccountCache(document,{topLevel:flowTop});
+  const browsing=appearanceBrowsingTime(document,{accountOf:accountCardIdentity,topLevel:flowTop,privateMode:()=>!!chrome.extension?.inIncognitoContext});
   const firstHints=appearanceFirstActionHints(document,{api,accountOf:doc=>userTagsAccount(doc)||'guest',topLevel:flowTop});
   const onFirstAction=(...args)=>{void firstHints.show(...args);};
   const bookmarks=appearanceCommentBookmarks(document,{api,accountOf:userTagsAccount,report:showStatus,topLevel:flowTop,onFirstAction});
@@ -40,7 +44,8 @@ if (flowClaimed) {
   async function loadAttendancePreference(){const token=++attendancePrefRevision;try{const saved=await chrome.storage.local.get(ATTENDANCE_SETTINGS_KEY);if(token===attendancePrefRevision&&!previewDisposed&&!suspended)attendance.setAutomatic(attendanceSettings(saved[ATTENDANCE_SETTINGS_KEY]).mode);}catch{if(token===attendancePrefRevision&&!suspended)attendance.setAutomatic('off');}}
   void loadAttendancePreference();
   let affiliateState=AFFILIATE_DEFAULTS,affiliateLoaded=false,affiliateRequest=0;
-  async function loadAffiliate(){const token=++affiliateRequest;try{const saved=await chrome.storage.local.get(AFFILIATE_SETTINGS_KEY);if(token!==affiliateRequest||previewDisposed||suspended)return;affiliateState=affiliateSettings(saved[AFFILIATE_SETTINGS_KEY]);affiliateLoaded=true;apply();}catch{if(token===affiliateRequest&&!previewDisposed&&!suspended){affiliateLoaded=false;affiliateState=AFFILIATE_DEFAULTS;apply();}}}
+  function syncAffiliate(){if(flowFrame&&!previewInitialized)apply();else externalLinks.sync({active:!!(authoritative&&settings),direct:!!settings?.directExternalLinks,affiliate:affiliateLoaded?affiliateState:AFFILIATE_DEFAULTS});}
+  async function loadAffiliate(){const token=++affiliateRequest;try{const saved=await chrome.storage.local.get(AFFILIATE_SETTINGS_KEY);if(token!==affiliateRequest||previewDisposed||suspended)return;affiliateState=affiliateSettings(saved[AFFILIATE_SETTINGS_KEY]);affiliateLoaded=true;syncAffiliate();}catch{if(token===affiliateRequest&&!previewDisposed&&!suspended){affiliateLoaded=false;affiliateState=AFFILIATE_DEFAULTS;syncAffiliate();}}}
   const earlyTitle=appearanceEarlyTitle(document,{topLevel:flowTop});
   const pmContacts = messageContacts(document, {accountOf:userTagsAccount, api, tagsFor:(uid,owner)=>tags.labelsFor(uid,owner), report:showStatus});
   function syncLevels(){levels.sync(authoritative&&settings.showUserLevels,{list:settings.showUserLevelsInList,post:settings.showUserLevelsInPost,comments:settings.showUserLevelsInComments,profile:settings.showUserLevelsInProfile,messages:settings.showUserLevelsInMessages},settings.userLevelDisplay);}
@@ -48,20 +53,21 @@ if (flowClaimed) {
   const tags=appearanceUserTags(document,{topLevel:flowTop,closeProfile:()=>profiles.close(),onTagsChanged:()=>pmContacts.refreshSearch()});
   const profileActions=appearanceProfileActions(document);
   const rulings=appearanceRulings(document,{topLevel:flowTop,closeProfile:()=>profiles.close()});
+  const searchHighlights=appearanceSearchHighlights(document,{topLevel:flowTop});
   const filters=appearanceListFilters(document,{api,accountOf:userTagsAccount,topLevel:flowTop,report:showStatus,onFirstAction});
 
   const postShareEntryVisible=RELEASE_CAPABILITIES.postShare;
   const postShare=appearancePostShare(document,{accountOf:userTagsAccount});
   const phrases=appearanceQuickPhrases(document,{api,account:()=>userTagsAccount(document)});
-  const nq=appearanceNq(document,{api,account:()=>userTagsAccount(document)}),nqPreview=appearanceNqPreview(document);
+  const nq=appearanceNq(document,{api,account:()=>userTagsAccount(document),access:tqAccessClient(chrome)}),nqPreview=appearanceNqPreview(document);
   let niExternal=false,niLoaded=false;
   const ni=nodeImageEditors(document,{account:()=>userTagsAccount(document),api,externalOnly:()=>niExternal});
   const valueCalculator=appearanceValueCalculator(document,{api:message=>api({...message,account:userTagsAccount(document)}),uploads:ni,account:()=>userTagsAccount(document),topLevel:flowTop,preview:flowFrame});
   let niRequest=0;
-  async function loadNodeImagePreference(){if(!/^\/(?:new-discussion|post-\d+-\d+|notification)\/?$/.test(location.pathname))return;const token=++niRequest;try{const r=await chrome.storage.local.get('flowNiExternalOnly');if(token!==niRequest||previewDisposed||suspended)return;niExternal=r.flowNiExternalOnly===true;niLoaded=true;if(flowFrame&&!previewInitialized)apply();else ni.sync(!!(authoritative&&settings));}catch{}}
+  async function loadNodeImagePreference(){if(!/^\/(?:new-discussion|post-\d+-\d+|notification)\/?$/.test(location.pathname))return;const token=++niRequest;try{const r=await chrome.storage.local.get('flowNiExternalOnly');if(token!==niRequest||previewDisposed||suspended)return;niExternal=r.flowNiExternalOnly===true;niLoaded=true;if(flowFrame&&!previewInitialized)apply();else syncUploadEditors();}catch{}}
   void loadNodeImagePreference();
   chrome.storage.onChanged.addListener((r,area)=>{if(previewDisposed||suspended)return;if(area==='local'&&r.nseUserLevelCache)levels.cacheChanged(r.nseUserLevelCache.newValue);if(area==='local'&&r.flowNiExternalOnly){niExternal=r.flowNiExternalOnly.newValue===true;if(flowFrame&&!previewInitialized)apply();else ni.refresh();}});
-  chrome.runtime.onMessage?.addListener((m,s,reply)=>{if(s.id!==chrome.runtime.id||previewDisposed||suspended)return;if(m?.type?.startsWith('nq:')){reply(RELEASE_CAPABILITIES.nqImport?nq.message(m):{ok:false,error:'nq_import_disabled'});return;}if(m?.type==='account-card:confirm')reply({confirmed:!!(flowTop&&authoritative&&settings&&!previewDisposed&&!suspended&&accountCardIdentity(document)===m.uid)});if(m?.type==='list-filters:confirm-account')reply({confirmed:!!(authoritative&&settings&&filters.confirm(m.account))});if(flowTop&&m?.type==='list-filters:open'&&(s.url===chrome.runtime.getURL('popup.html')||settingsPageSender(s,chrome.runtime.id))){if(authoritative&&settings){if(m.view==='posts')filters.openLibrary();else void filters.open();reply({ok:true});}else reply({ok:false});}if(m?.type==='nodeimage:confirm')reply({ok:ni.confirm(m.ticket,m.account)});if(m?.type==='nodeimage:confirm-upload')reply({ok:ni.current(m.id,m.account)});});
+  chrome.runtime.onMessage?.addListener((m,s,reply)=>{if(s.id!==chrome.runtime.id||previewDisposed||suspended)return;if(m?.type?.startsWith('nq:')){reply(RELEASE_CAPABILITIES.nqImport?nq.message(m):{ok:false,error:'nq_import_disabled'});return;}if(m?.type==='browsing-time:confirm')reply({confirmed:!!(flowTop&&authoritative&&settings&&browsing.confirm(m.account))});if(m?.type==='account-card:confirm')reply({confirmed:!!(flowTop&&authoritative&&settings&&!previewDisposed&&!suspended&&accountCardIdentity(document)===m.uid)});if(m?.type==='list-filters:confirm-account')reply({confirmed:!!(authoritative&&settings&&filters.confirm(m.account))});if(flowTop&&m?.type==='list-filters:open'&&(s.url===chrome.runtime.getURL('popup.html')||settingsPageSender(s,chrome.runtime.id))){if(authoritative&&settings){if(m.view==='posts')filters.openLibrary();else void filters.open();reply({ok:true});}else reply({ok:false});}if(m?.type==='nodeimage:confirm')reply({ok:ni.confirm(m.ticket,m.account)});if(m?.type==='nodeimage:confirm-upload')reply({ok:ni.current(m.id,m.account)});});
   chrome.runtime.onMessage?.addListener((m,s,reply)=>{
     if(s.id!==chrome.runtime.id||previewDisposed||suspended)return;
     if(m?.type==='preview:describe-document')reply({href:flowFrame&&authoritative&&settings
@@ -78,7 +84,8 @@ if (flowClaimed) {
     respond({confirmed: Boolean(confirmed)});
   });
   const discussion=appearanceDiscussion(document,{afterChange:()=>{if(!previewDisposed&&!suspended&&settings){adapter.sync();syncLevels();tags.sync(authoritative);bookmarks.sync(authoritative);}}});
-  const pagination=appearancePagination(document,{queue:discussion.queue,afterChange:()=>{if(!previewDisposed&&!suspended&&settings){adapter.sync();pmContacts.sync(flowTop && authoritative);preview.sync();firstHints.sync(authoritative);filters.sync(authoritative);syncLevels();tags.sync(authoritative);bookmarks.sync(authoritative);}}});
+  const commentLinks=commentLinkPreview(document,{queue:discussion.queue,accountOf:userTagsAccount});
+  const pagination=appearancePagination(document,{queue:discussion.queue,afterChange:()=>{if(!previewDisposed&&!suspended&&settings){adapter.sync();pmContacts.sync(flowTop && authoritative);preview.sync();firstHints.sync(authoritative);filters.sync(authoritative);searchHighlights.sync(authoritative&&settings.searchResultHighlight,settings.searchResultHighlightColor);syncLevels();tags.sync(authoritative);bookmarks.sync(authoritative);}}});
   let readingPrefs={...DISCUSSION_DEFAULTS};
   let readingRequest=0;
   async function loadReadingPreference(){const token=++readingRequest;try{const value=await chrome.storage.local.get(DISCUSSION_KEY);if(token!==readingRequest||previewDisposed||suspended)return;readingPrefs=discussionSettings(value?.[DISCUSSION_KEY]);if(document.documentElement.dataset.flowCollapseLong!==String(readingPrefs.collapseLong))document.documentElement.dataset.flowCollapseLong=String(readingPrefs.collapseLong);if(readingPrefs.enabled&&/^\/post-/.test(location.pathname))document.documentElement?.setAttribute('data-flow-discussion-loading','');readingValue=value?.[DISCUSSION_KEY];if(flowFrame&&!previewInitialized){readingPending=true;apply();}else{discussion.settingsChanged(readingValue);pagination.sync(readingPrefs.enabled||readingPrefs.autoPagination);}}catch{}}
@@ -92,9 +99,9 @@ if (flowClaimed) {
     if(previewDisposed||suspended)return;
     // Adapt only closed parser subtrees.
 
-    if(document.readyState==='loading'){if(domReady())apply();else applyRoot();return;}
+    if(document.readyState==='loading'&&!parsedFrame){if(domReady()){parsedFrame=true;apply();}else applyRoot();return;}
     if(!settings)return;
-    if(!records.some(r=>{const el=r.target.nodeType===1?r.target:r.target.parentElement;return !el?.closest('.flow-discussion-toolbar,.flow-discussion-list,.flow-discussion-more,.search-overlay,.post-content,.flow-content-toggle,.flow-stat-display,.flow-account-cache,.flow-attendance,.flow-user-level,.flow-hot-ranking,.flow-recent-card,.flow-recent-dialog,[data-flow-rulings],[data-flow-user-tags],[data-flow-list-filters],[data-flow-share],.md-editor,.CodeMirror,.cm-editor,textarea,[contenteditable]')&&(el?.closest('#nsk-head,#nsk-frame,#nsk-body')||[...r.addedNodes].some(n=>n.nodeType===1&&(n.matches('#nsk-frame,#nsk-body')||n.querySelector?.('#nsk-frame,#nsk-body'))));}))return;
+    if(!records.some(r=>{const el=r.target.nodeType===1?r.target:r.target.parentElement;return !el?.closest('.flow-discussion-toolbar,.flow-discussion-list,.flow-discussion-more,.search-overlay,.post-content,.flow-content-toggle,.flow-stat-display,.flow-account-cache,.flow-attendance,.flow-user-level,.flow-hot-ranking,.flow-recent-card,.flow-recent-dialog,.flow-browsing-time,.flow-bt-tooltip,[data-flow-rulings],[data-flow-user-tags],[data-flow-list-filters],[data-flow-share],.md-editor,.CodeMirror,.cm-editor,textarea,[contenteditable]')&&(el?.closest('#nsk-head,#nsk-frame,#nsk-body')||[...r.addedNodes].some(n=>n.nodeType===1&&(n.matches('#nsk-frame,#nsk-body')||n.querySelector?.('#nsk-frame,#nsk-body'))));}))return;
     apply();
   });
   function observe(){if(previewDisposed||suspended)return;observer.observe(document,{childList:true,characterData:true,subtree:true,attributes:true,attributeFilter:['href']});}
@@ -119,23 +126,23 @@ if (flowClaimed) {
     hot.sync(authoritative&&settings.showHotRanking!==false);
     themeSync.sync(authoritative?settings:null,root.dataset.flowStyle);
   }
-  function clearRoot(){firstHints.reset();stickyHeader.sync(false);accountCache.reset();appearanceHeaderShells(document,false);document.documentElement?.removeAttribute('data-flow-separate-categories');document.documentElement?.removeAttribute('data-flow-list-page');themeSync.sync(null);valueCalculator.reset();ni.sync(false);phrases.sync(false);nq.sync(false);nqPreview.sync(false);const root=document.documentElement;if(!root)return;delete root.dataset.flowPreviewButtons;delete root.dataset.flowReplyDock;delete root.dataset.flowStyle;delete root.dataset.flowDensity;delete root.dataset.flowPage;delete root.dataset.flowSignatures;delete root.dataset.flowAds;delete root.dataset.flowReadingSize;delete root.dataset.flowBadgeSize;root.style.removeProperty('--flow-font');}
+  function clearRoot(){browsing.reset();firstHints.reset();stickyHeader.sync(false);accountCache.reset();appearanceHeaderShells(document,false);document.documentElement?.removeAttribute('data-flow-separate-categories');document.documentElement?.removeAttribute('data-flow-list-page');themeSync.sync(null);valueCalculator.reset();ni.sync(false);phrases.sync(false);nq.sync(false);nqPreview.sync(false);const root=document.documentElement;if(!root)return;delete root.dataset.flowPreviewButtons;delete root.dataset.flowReplyDock;delete root.dataset.flowStyle;delete root.dataset.flowDensity;delete root.dataset.flowPage;delete root.dataset.flowSignatures;delete root.dataset.flowAds;delete root.dataset.flowReadingSize;delete root.dataset.flowBadgeSize;root.style.removeProperty('--flow-font');}
   function cancelPreviewInitialization(){
     previewCancel?.();previewCancel=null;previewAgain=false;clearTimeout(previewFollowup);previewFollowup=null;
   }
-  function restoreAppearance(error){cancelPreviewInitialization();postLinks.reset();externalLinks.reset();pagination.reset();discussion.reset();attendance.reset();recent.reset();bookmarks.reset();earlyTitle.reset();hot.reset();rulings.reset();filters.reset();postShare.reset();profiles.reset();profileActions.reset();tags.reset();levels.reset();pmContacts.reset();preview.reset();adapter.reset();clearRoot();showStatus('外观适配未完成，已还原原站。'+error.message);}
+  function restoreAppearance(error){cancelPreviewInitialization();postLinks.reset();externalLinks.reset();commentLinks.reset();pagination.reset();discussion.reset();attendance.reset();recent.reset();bookmarks.reset();earlyTitle.reset();hot.reset();rulings.reset();filters.reset();searchHighlights.reset();postShare.reset();profiles.reset();profileActions.reset();tags.reset();levels.reset();pmContacts.reset();preview.reset();adapter.reset();clearRoot();showStatus('外观适配未完成，已还原原站。'+error.message);}
+  function syncUploadEditors(){ni.sync(!!(niLoaded&&authoritative&&settings));valueCalculator.sync(!!(RELEASE_CAPABILITIES.valueCalculator&&niLoaded&&authoritative&&settings&&!chrome.extension?.inIncognitoContext&&(flowTop||flowFrame)));}
   function syncEditors(){
-    ni.sync(!!(niLoaded&&authoritative&&settings));
-    valueCalculator.sync(!!(RELEASE_CAPABILITIES.valueCalculator&&niLoaded&&authoritative&&settings&&!chrome.extension?.inIncognitoContext&&(flowTop||flowFrame)));
+    syncUploadEditors();
     phrases.sync(!!(authoritative&&settings&&!chrome.extension?.inIncognitoContext));
     nq.sync(!!(RELEASE_CAPABILITIES.nqImport&&authoritative&&settings&&!chrome.extension?.inIncognitoContext));
     nqPreview.sync(!!(authoritative&&settings&&/^\/(?:new-discussion|post-\d+-\d+)\/?$/.test(location.pathname)));
   }
   function syncPostFeatures(){
-    if(settings){adapter.sync();pmContacts.sync(flowTop && authoritative);preview.sync();syncLevels();profiles.sync(authoritative);tags.sync(authoritative);profileActions.sync(authoritative);rulings.sync(authoritative);firstHints.sync(authoritative);filters.sync(authoritative);postShare.sync(authoritative&&postShareEntryVisible);}
+    if(settings){commentLinks.sync(authoritative&&settings.commentLinkPreviewEnabled);adapter.sync();pmContacts.sync(flowTop && authoritative);preview.sync();syncLevels();profiles.sync(authoritative);tags.sync(authoritative);profileActions.sync(authoritative);rulings.sync(authoritative);firstHints.sync(authoritative);filters.sync(authoritative);searchHighlights.sync(authoritative&&settings.searchResultHighlight,settings.searchResultHighlightColor);postShare.sync(authoritative&&postShareEntryVisible);}
   }
   function syncReadingFeatures(){
-    if(settings){appearanceHeaderShells(document,true);hot.sync(authoritative&&settings.showHotRanking!==false);bookmarks.sync(authoritative);earlyTitle.sync(authoritative);recent.sync(authoritative&&settings.recordRecentHistory!==false);attendance.sync(authoritative);accountCache.sync(authoritative);if(authoritative){if(readingPending){readingPending=false;discussion.settingsChanged(readingValue);}discussion.sync();pagination.sync(readingPrefs.enabled||readingPrefs.autoPagination);}}
+    if(settings){appearanceHeaderShells(document,true);hot.sync(authoritative&&settings.showHotRanking!==false);bookmarks.sync(authoritative);earlyTitle.sync(authoritative);recent.sync(authoritative&&settings.recordRecentHistory!==false);attendance.sync(authoritative);accountCache.sync(authoritative);browsing.sync(authoritative&&settings.showBrowsingStats!==false);if(authoritative){if(readingPending){readingPending=false;discussion.settingsChanged(readingValue);}discussion.sync();pagination.sync(readingPrefs.enabled||readingPrefs.autoPagination);}}
   }
   function apply(){
     if(previewDisposed||suspended)return;
@@ -145,6 +152,7 @@ if (flowClaimed) {
       postLinks.sync(authoritative&&settings?settings.postOpenMode:'current');
       externalLinks.sync({active:!!(authoritative&&settings),direct:!!settings?.directExternalLinks,affiliate:affiliateLoaded?affiliateState:AFFILIATE_DEFAULTS});
       if(!domReady())return;
+      parsedFrame=true;
       if(flowFrame&&!previewInitialized){
         if(!authoritative||!settings)return;
         if(previewCancel){previewAgain=true;return;}
@@ -166,12 +174,12 @@ if (flowClaimed) {
     finally{observe();}
   }
   function showStatus(text){if(previewDisposed||suspended)return;if(!document.body||document.readyState==='loading'){pendingStatus=text;return;}pendingStatus='';let n=document.querySelector('#flow-status');if(!n){n=element('div','flow-status');n.id='flow-status';n.setAttribute('role','status');n.dataset.flowOwned='';document.body.append(n);}n.textContent=text;}
-  async function api(message){const response=await flowBackupSend(message);if(!response?.ok)throw Error(response?.error||'扩展连接已更新，请刷新页面');return response.data;}
+  async function api(message){const response=await flowBackupSend(message);if(!response?.ok)throw Object.assign(Error(response?.error||'扩展连接已更新，请刷新页面'),{code:response?.code});return response.data;}
   // Read authoritative preferences directly from extension storage.
   // Apply cached paint hints until those preferences load.
 
   function cache(value){try{writeAppearanceHint(localStorage,value);}catch{/* Getter may throw. */}}
-  async function load(){if(previewDisposed||suspended)return;cancelPreviewInitialization();const token=++request;try{const pending=initialAppearance;initialAppearance=null;const early=pending?await pending:null;if(early?.error)throw early.error;const result=early?early.settings:await readAppearance(chrome.storage.local);if(token===request){settings=result;authoritative=true;cache(settings);apply();}}catch(e){if(token===request){settings=null;cache(null);postLinks.reset();externalLinks.reset();pagination.reset();discussion.reset();attendance.reset();recent.reset();bookmarks.reset();earlyTitle.reset();hot.reset();rulings.reset();filters.reset();postShare.reset();profiles.reset();profileActions.reset();tags.reset();levels.reset();pmContacts.reset();preview.reset();adapter.reset();clearRoot();showStatus(e.message);}}}
+  async function load(){if(previewDisposed||suspended)return;cancelPreviewInitialization();const token=++request;try{const pending=initialAppearance;initialAppearance=null;const early=pending?await pending:null;if(early?.error)throw early.error;const result=early?early.settings:await readAppearance(chrome.storage.local);if(token===request){settings=result;authoritative=true;cache(settings);apply();}}catch(e){if(token===request){settings=null;cache(null);postLinks.reset();externalLinks.reset();commentLinks.reset();pagination.reset();discussion.reset();attendance.reset();recent.reset();bookmarks.reset();earlyTitle.reset();hot.reset();rulings.reset();filters.reset();searchHighlights.reset();postShare.reset();profiles.reset();profileActions.reset();tags.reset();levels.reset();pmContacts.reset();preview.reset();adapter.reset();clearRoot();showStatus(e.message);}}}
   if(flowTop)chrome.runtime.onMessage.addListener((message,sender,respond)=>{
     if(message?.type!=='attendance:completed'||sender.id!==chrome.runtime.id||previewDisposed||suspended)return;
     attendance.completed(message.uid);respond({ok:true});
@@ -182,9 +190,9 @@ if (flowClaimed) {
   // The parent releases its own frame before removal; late async reads must not restart it.
   if(flowFrame)document.addEventListener('flow-preview-dispose',()=>{
     if(previewDisposed)return;previewDisposed=true;cancelPreviewInitialization();cancelBackupReads();stickyHeader.dispose();themeSync.dispose();valueCalculator.reset();ni.sync(false);phrases.sync(false);nq.sync(false);nqPreview.sync(false);request++;observer.disconnect();clearTimeout(loadingGuard);
-    postLinks.reset();externalLinks.dispose();pagination.reset();discussion.dispose();attendance.reset();recent.reset();bookmarks.reset();earlyTitle.reset();hot.reset();rulings.reset();filters.reset();postShare.reset();profiles.reset();profileActions.reset();tags.reset();levels.suspend();preview.reset();adapter.reset();
+    postLinks.reset();externalLinks.dispose();commentLinks.dispose();pagination.reset();discussion.dispose();attendance.reset();recent.reset();bookmarks.reset();earlyTitle.reset();hot.reset();rulings.reset();filters.reset();searchHighlights.reset();postShare.reset();profiles.reset();profileActions.reset();tags.reset();levels.suspend();preview.reset();adapter.reset();
   },{once:true});
-  window.addEventListener('pagehide',()=>{suspended=true;cancelPreviewInitialization();previewInitialized=!flowFrame;authoritative=false;request++;affiliateRequest++;attendancePrefRevision++;niRequest++;readingRequest++;observer.disconnect();firstHints.reset();pmContacts.reset();accountCache.reset();themeSync.suspend();valueCalculator.reset();ni.sync(false);phrases.sync(false);nq.sync(false);nqPreview.sync(false);postLinks.reset();externalLinks.reset();pagination.reset();discussion.reset();attendance.reset();recent.reset();bookmarks.reset();earlyTitle.reset();hot.reset();rulings.reset();filters.reset();postShare.reset();profiles.reset();profileActions.reset();tags.reset();levels.suspend();preview.reset();cancelBackupReads();});
+  window.addEventListener('pagehide',()=>{browsing.pagehide();suspended=true;cancelPreviewInitialization();previewInitialized=!flowFrame;authoritative=false;request++;affiliateRequest++;attendancePrefRevision++;niRequest++;readingRequest++;observer.disconnect();firstHints.reset();pmContacts.reset();accountCache.reset();themeSync.suspend();valueCalculator.reset();ni.sync(false);phrases.sync(false);nq.sync(false);nqPreview.sync(false);postLinks.reset();externalLinks.reset();commentLinks.reset();pagination.reset();discussion.reset();attendance.reset();recent.reset();bookmarks.reset();earlyTitle.reset();hot.reset();rulings.reset();filters.reset();searchHighlights.reset();postShare.reset();profiles.reset();profileActions.reset();tags.reset();levels.suspend();preview.reset();cancelBackupReads();});
   window.addEventListener('hashchange',apply);
   window.addEventListener('pageshow',event=>{if(event.persisted&&!previewDisposed){suspended=false;load();loadAffiliate();void loadAttendancePreference();void loadNodeImagePreference();void loadReadingPreference();}});
   document.addEventListener('readystatechange',apply);

@@ -11,7 +11,7 @@ export function checkedReleaseNotes(releases){
  for(const entry of releases){
   checkedProductVersion(entry?.version);
   if(versions.some(v=>compareReleaseVersions(v,entry.version)===0)||typeof entry.announce!=='boolean'||!Array.isArray(entry.items)||!entry.items.length)throw Error('更新记录或提醒决定不完整');
-  if(entry.items.some(item=>!item||typeof item.title!=='string'||!item.title.trim()||typeof item.detail!=='string'))throw Error('更新内容格式无效');
+  if(entry.items.some(item=>!item||typeof item.title!=='string'||!item.title.trim()||typeof item.detail!=='string'||Object.hasOwn(item,'group')&&(typeof item.group!=='string'||!item.group.trim())))throw Error('更新内容格式无效');
   if(Object.hasOwn(entry,'noticeItems')&&(!Array.isArray(entry.noticeItems)||!entry.noticeItems.length||entry.noticeItems.some(item=>!item||typeof item.title!=='string'||!item.title.trim()||typeof item.detail!=='string')))throw Error('更新摘要格式无效');
   versions.push(entry.version);
  }

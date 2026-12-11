@@ -1,18 +1,19 @@
 {
   "manifest_version": 3,
   "name": "NodeSeek Flow",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "icons": {
     "16": "icon-16.png",
     "32": "icon-32.png",
     "48": "icon-48.png",
     "128": "icon-128.png"
   },
-  "description": "为 NodeSeek 打造清爽舒适的浏览体验。支持多种浅深配色、楼中楼、帖子预览、悬浮回复、丰富表情、私信增强、关键词屏蔽与高亮、用户标签和评论收藏，集成 NQ 报告一键导入、VPS 剩余价值计算器、帖子分享图片及热榜等功能。",
+  "description": "为 NodeSeek 打造清爽舒适的浏览体验。支持多种浅深配色、楼中楼、帖子预览、悬浮回复、丰富表情、私信增强、关键词屏蔽与高亮、用户标签和评论收藏，集成 NQ/TQ 报告一键导入、VPS 剩余价值计算器、帖子分享图片及热榜等功能。",
   "permissions": [
     "storage",
     "contextMenus",
-    "declarativeNetRequestWithHostAccess"
+    "declarativeNetRequestWithHostAccess",
+    "scripting"
   ],
   "background": {
     "service_worker": "background.js"
@@ -25,7 +26,6 @@
       ],
       "js": [
         "appearance-boot.js",
-        "nq-xterm.js",
         "content.js"
       ],
       "css": [
@@ -209,8 +209,20 @@
     "https://i.111666.best/*",
     "https://111666.best/*"
   ],
+  "optional_host_permissions": ["https://tcpquality.ibsgss.uk/*"],
   "options_ui": {
     "page": "options.html",
     "open_in_tab": true
-  }
+  },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "nq-xterm.js"
+      ],
+      "matches": [
+        "https://www.nodeseek.com/*",
+        "https://nodeseek.com/*"
+      ]
+    }
+  ]
 }

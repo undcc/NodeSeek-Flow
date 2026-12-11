@@ -6,6 +6,7 @@ html[data-flow-style][data-flow-page="compose"] .md-editor .title-input{padding:
 html[data-flow-style][data-flow-page="compose"] .flow-compose-label{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
 html[data-flow-style][data-flow-page="compose"] .md-editor #mde-title{display:block;width:100%;height:36px;box-sizing:border-box;padding:4px 0;border:0;border-radius:0;background:transparent!important;color:var(--flow-text)!important;font:500 var(--flow-type-14)/1.6 var(--flow-font-sans)}
 html[data-flow-style][data-flow-page="compose"] .md-editor #mde-title::placeholder{color:var(--flow-muted)!important;opacity:.8}
+html[data-flow-style="dark"][data-flow-page="compose"] .md-editor #mde-title::placeholder{opacity:1}
 html[data-flow-style][data-flow-page="compose"] .md-editor #mde-title:focus{outline:0!important;box-shadow:none}
 html[data-flow-style][data-flow-page="compose"] .md-editor .title-input:hover{outline:0!important}
 html[data-flow-style][data-flow-page="compose"] .md-editor #editor-body{background:var(--flow-surface)!important}
@@ -35,6 +36,7 @@ html[data-flow-style][data-flow-page="compose"] .md-editor .exp-item{display:inl
 html[data-flow-style][data-flow-page="compose"] .md-editor .topic-select{padding:8px 20px 10px;gap:20px;height:auto;min-height:52px;box-sizing:border-box;border-top:0;border-radius:0 0 10px 10px}
 html[data-flow-style][data-flow-page="compose"] .md-editor .topic-select .submit{height:auto;min-height:34px;flex-shrink:0;padding:6px 16px;border:0;border-radius:5px;background:var(--flow-text);color:var(--flow-surface);font:600 var(--flow-type-13)/1.5 var(--flow-font-sans);white-space:nowrap;box-shadow:none}
 html[data-flow-style][data-flow-page="compose"] .md-editor .topic-select .submit:disabled{opacity:.5}
+html[data-flow-style="dark"][data-flow-page="compose"] .md-editor .topic-select .submit{background-color:var(--flow-text)!important}
 html[data-flow-style][data-flow-page="compose"] .md-editor :is(.toolbar-item,.exp-item,.editor-top-button):hover{background:var(--flow-soft)!important;color:var(--flow-text)}
 html[data-flow-style][data-flow-page="compose"] .md-editor :is(a,button,[tabindex]):not(input):not(textarea):not(select):focus-visible{outline:2px solid var(--flow-selection-ink);outline-offset:-2px}
 html[data-flow-style][data-flow-page="compose"] #editor + .post-content{padding:16px 20px!important;margin:12px 0 0!important;border:0!important;border-radius:10px!important;background:var(--flow-surface);box-shadow:var(--flow-shadow)!important;color:var(--flow-secondary);font-size:var(--flow-type-13);line-height:1.85}

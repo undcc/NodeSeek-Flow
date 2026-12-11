@@ -1,4 +1,4 @@
-importScripts('appearance-core.js','appearance-store.js','hot-ranking-client.js','user-level-cache.js','attendance-guard.js','account-card-cache.js','recent-history.js','user-tags.js','nodeimage-worker.js','message-contacts-store.js','comment-bookmarks-store.js','affiliate-worker.js','quick-phrases-store.js','rulings-client.js','list-filters.js','keyword-highlights.js','preview-sender.js','nq-worker.js','configuration.js','search-records-worker.js','post-share-worker.js','value-rates-worker.js','update-notice-worker.js');
+importScripts('appearance-core.js','appearance-store.js','hot-ranking-client.js','user-level-cache.js','attendance-guard.js','account-card-cache.js','recent-history.js','browsing-time-worker.js','user-tags.js','nodeimage-worker.js','message-contacts-store.js','comment-bookmarks-store.js','affiliate-worker.js','quick-phrases-store.js','rulings-client.js','list-filters.js','keyword-highlights.js','preview-sender.js','nq-worker.js','configuration.js','search-records-worker.js','post-share-worker.js','value-rates-worker.js','update-notice-worker.js');
 const updateNotices=updateNoticeService(chrome);
 const noticeError=error=>console.warn('Update notice:',error.message);
 chrome.runtime.onInstalled.addListener(details=>{void updateNotices.installed(details).catch(noticeError);});
@@ -9,8 +9,10 @@ const configuration=configurationStore(chrome.storage.local);
 const backupBodies=bookmarkSnapshotDB(indexedDB);
 const backup=fullBackupStore({storage:chrome.storage.local,configuration,bodies:backupBodies,journal:backupJournalDB(indexedDB),search:backupSearchAdapter(chrome)});
 void backup.recover().catch(()=>{});
+const backupFailure=error=>({ok:false,error:error.message,...(error.code==='backup_generation_stale'?{code:error.code}:{})});
 const previewSender=(sender,account)=>resolvePreviewSender(sender,chrome.runtime.id,account,(...args)=>chrome.tabs.sendMessage(...args));
-const nqService=RELEASE_CAPABILITIES.nqImport?nqBackground(chrome,{scope:async(sender,account)=>userTagsScope(await previewSender(sender,account),chrome.runtime.id,account,confirmTagPreview)}):null;
+const tqAccess=RELEASE_CAPABILITIES.nqImport?tqAccessService(chrome):null;
+const nqService=RELEASE_CAPABILITIES.nqImport?nqBackground(chrome,{access:tqAccess,scope:async(sender,account)=>userTagsScope(await previewSender(sender,account),chrome.runtime.id,account,confirmTagPreview)}):null;
 const shareAssets=RELEASE_CAPABILITIES.postShare?postShareAssetService(chrome.runtime.id,{prepareRequest:postShareReferrerAccess(new URL(chrome.runtime.getURL('/')).hostname,chrome.declarativeNetRequest)}):null;
 const listFilters=listFiltersStore(chrome.storage.local);
 const keywordHighlights=keywordHighlightsStore(chrome.storage.local);
@@ -26,11 +28,12 @@ const attendanceLeases=attendanceGuard(chrome.storage.session);
 const rulings=rulingsClient(chrome.storage.session);
 const earlyTitles=earlyTitleClient(chrome.storage.local);
 const hotRankings=hotRankingClient(chrome.storage.local);
-const appearanceStore=new AppearanceStore(chrome.storage.local);
+const appearanceStore=new AppearanceStore(chrome.storage.local,{publish:configuration.publish});
 const userTags=userTagsStore(chrome.storage.local);
 const contactIndex = messageContactsStore(chrome.storage.local);
 const searchRecords=searchRecordsStore(chrome.storage.local);
 const recentHistory=recentHistoryStore(chrome.storage.local);
+const browsingTime=browsingTimeService(chrome);
 const levelCache=userLevelCache(chrome.storage.local,{enabled:async()=>{const s=await readAppearance(chrome.storage.local);return s.showUserLevels;}});
 chrome.storage.onChanged.addListener((changes,area)=>{
   if(area==='local'&&changes.nseAppearance){const s=appearanceSettings(changes.nseAppearance.newValue?.settings);if(!s.showUserLevels)void levelCache.dispatch('clear-all').catch(()=>{});}
@@ -42,10 +45,14 @@ async function confirmTagPreview(tabId, href, account) {
 
 chrome.runtime.onMessage.addListener((message,sender,respond)=>{
   if(sender.id!==chrome.runtime.id)return;
+  if(['tq:access','tq:request'].includes(message?.type)){
+    try{if(!tqAccess)throw Error('TQ 授权不可用。');tqAccess.message(message,sender).then(data=>respond({ok:true,data}),error=>respond({ok:false,error:error.message}));}
+    catch(error){respond({ok:false,error:error.message});}return true;
+  }
   if(message?.type?.startsWith('search-records:')){
     const source=searchRecordsSender(sender,chrome.runtime.id),op=message.type.slice('search-records:'.length);
     if(!source){respond({ok:false,error:'搜索记录来源无效'});return;}
-    backup.run(async()=>{if(op!=='get')await backup.requireGeneration(message);return searchRecords.dispatch(op,message,source);}).then(data=>respond({ok:true,data}),error=>respond({ok:false,error:error.message}));return true;
+    backup.run(async()=>{if(op!=='get')await backup.requireGeneration(message);return searchRecords.dispatch(op,message,source);}).then(data=>respond({ok:true,data}),error=>respond(backupFailure(error)));return true;
   }
   if(message?.type?.startsWith('update-notice:')){
     if(!updateNoticeSender(sender,chrome)){respond({ok:false,error:'更新记录来源无效'});return;}
@@ -94,14 +101,14 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
     previewSender(sender,message.account).then(async current=>{
       if(!quickPhrasesSender(current,chrome.runtime.id)||(current.frameId>0&&!await userTagsScope(current,chrome.runtime.id,message.account,confirmTagPreview)))throw Error('phrases_sender');
       return backup.run(async()=>{if(message.type!=='quick-phrases:get')await backup.requireGeneration(message);return quickPhrases.dispatch(message.type.slice('quick-phrases:'.length),message);});
-    }).then(data=>respond({ok:true,data}),error=>respond({ok:false,error:error.message}));return true;
+    }).then(data=>respond({ok:true,data}),error=>respond(backupFailure(error)));return true;
   }
   if(message?.type?.startsWith('affiliate:')){backup.run(()=>affiliateService.message(message,sender)).then(data=>respond({ok:true,data}),error=>respond({ok:false,error:error.message}));return true;}
   if(message?.type?.startsWith('nodeimage:')){previewSender(sender,message.account).then(current=>niDispatch(message,current)).then(data=>respond({ok:true,data}),error=>respond({ok:false,error:error.message}));return true;}
   if (['message-contacts:get','message-contacts:remember','message-contacts:pin','message-contacts:note'].includes(message?.type)) {
     const scope = messageContactScope(sender, chrome.runtime.id, message.account);
     if (!scope) {respond({ok:false,error:'联系人账号不可用'});return;}
-    backup.run(async()=>{if(message.type!=='message-contacts:get')await backup.requireGeneration(message);return contactIndex.dispatch(message.type.split(':')[1],scope,message);}).then(data=>respond({ok:true,data}),err=>respond({ok:false,error:err.message}));
+    backup.run(async()=>{if(message.type!=='message-contacts:get')await backup.requireGeneration(message);return contactIndex.dispatch(message.type.split(':')[1],scope,message);}).then(data=>respond({ok:true,data}),err=>respond(backupFailure(err)));
     return true;
   }
   if(['comment-bookmarks:get','comment-bookmarks:save','comment-bookmarks:remove','comment-bookmarks:detail','comment-bookmarks:hint'].includes(message?.type)){
@@ -114,7 +121,7 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
       if((op==='detail'&&(!own||sender.frameId!==0))||(!own&&!post)||(op==='save'&&!post)||(post&&!['get','hint'].includes(op)&&message.entry?.postId!==post[1]))throw Error('收藏来源不匹配');
       if(op==='hint')return backup.run(()=>firstHints('bookmark',scope));
       return backup.run(async()=>{if(['save','remove'].includes(op))await backup.requireGeneration(message);return bookmarkStore(op,scope,message.entry);});
-    }).then(data=>respond({ok:true,data}),err=>respond({ok:false,error:err.message}));
+    }).then(data=>respond({ok:true,data}),err=>respond(backupFailure(err)));
     return true;
   }
   if(['user-tags:get','user-tags:put'].includes(message?.type)){
@@ -124,13 +131,16 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
         if (!scope) throw Error('tags_sender');
         return backup.run(async()=>{if(message.type==='user-tags:put')await backup.requireGeneration(message);return userTags.dispatch(message.type.split(':').pop(),scope,message);});
       })
-      .then(data => respond({ok:true,data}), error => respond({ok:false,error:error.message}));
+      .then(data => respond({ok:true,data}), error => respond(backupFailure(error)));
     return true;
+  }
+  if(['browsing-time:get','browsing-time:put'].includes(message?.type)){
+    backup.run(()=>browsingTime.message(message,sender)).then(data=>respond({ok:true,data}),error=>respond({ok:false,error:error.message}));return true;
   }
   if(['recent-history:get','recent-history:put'].includes(message?.type)){
     const scope=recentHistoryScope(sender,chrome.runtime.id,message.account);
     if(!scope){respond({ok:false,error:'recent_sender'});return;}
-    backup.run(async()=>{if(message.type==='recent-history:put')await backup.requireGeneration(message);return recentHistory.dispatch(message.type.split(':').pop(),scope,message.entry);}).then(data=>respond({ok:true,data}),error=>respond({ok:false,error:error.message}));return true;
+    backup.run(async()=>{if(message.type==='recent-history:put')await backup.requireGeneration(message);return recentHistory.dispatch(message.type.split(':').pop(),scope,message.entry);}).then(data=>respond({ok:true,data}),error=>respond(backupFailure(error)));return true;
   }
   if(['levels:cache:get','levels:cache:peek','levels:cache:put','levels:cache:clear'].includes(message?.type)){
     const scope=levelCacheScope(sender,chrome.runtime.id,message.account);

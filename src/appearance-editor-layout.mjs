@@ -5,7 +5,9 @@ export function editorLayout(doc){
   const resized=win.ResizeObserver?new win.ResizeObserver(schedule):null;
   const set=(node,key,value)=>{if(node.style.getPropertyValue(key)!==value)node.style.setProperty(key,value);};
   function measure(){
-    frame=0;
+    if(frame)win.cancelAnimationFrame(frame);frame=0;
+    if(!active)return;
+    changed.disconnect();
     for(const [node,r] of records){
       const body=node.querySelector('#editor-body'),input=node.querySelector('#cm-editor-wrapper'),area=node.querySelector('.content-area');
       if(!node.isConnected||!body||!input||!area){release(node,r);continue;}
@@ -31,8 +33,10 @@ export function editorLayout(doc){
       set(node,'--flow-editor-preview-extra',(isPreview?r.barHeight+r.expressionHeight:0)+'px');
       if(node.classList.contains('flow-editor-preview')!==isPreview)node.classList.toggle('flow-editor-preview',isPreview);
     }
+    observe();
   }
-  function schedule(){if(active&&!frame)frame=win.requestAnimationFrame(measure);}
+  function observe(){for(const node of records.keys())changed.observe(node,{childList:true,subtree:true,attributes:true,attributeFilter:['style','class','hidden']});}
+  function schedule(){if(active&&records.size&&!frame)frame=win.requestAnimationFrame(measure);}
   function release(node,r){node.classList.remove('flow-editor-preview','flow-editor-shared-footer');node.style.removeProperty('--flow-editor-upload-height');node.style.removeProperty('--flow-editor-preview-extra');node.style.removeProperty('--flow-editor-footer-height');if(!r.hadStyle&&!node.style.cssText)node.removeAttribute('style');if(r.bar)resized?.unobserve(r.bar);if(r.strip)resized?.unobserve(r.strip);records.delete(node);}
   function beforeMode(event){if(event.target.closest?.('.md-editor .tab-option'))measure();}
   function sync(){
@@ -41,8 +45,9 @@ export function editorLayout(doc){
       if(records.has(node)||!node.querySelector('#editor-body .content-area #cm-editor-wrapper'))continue;
       records.set(node,{barHeight:0,expressionHeight:0,bar:null,strip:null,uploadHeight:0,hadStyle:node.hasAttribute('style')});
     }
-    changed.disconnect();measure();
-    for(const node of records.keys())changed.observe(node,{childList:true,subtree:true,attributes:true,attributeFilter:['style','class','hidden']});
+    changed.disconnect();
+    for(const [node,r] of records)if(!node.isConnected)release(node,r);
+    observe();schedule();
   }
   function reset(){active=false;doc.removeEventListener('click',beforeMode,true);changed.disconnect();resized?.disconnect();if(frame)win.cancelAnimationFrame(frame);frame=0;win.removeEventListener('resize',schedule);for(const [node,r]of records)release(node,r);}
   return {sync,reset};

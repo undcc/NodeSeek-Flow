@@ -163,7 +163,7 @@ export function appearanceUserTags(doc,{send=message=>flowBackupSend(message),to
   title.tabIndex=-1;title.autofocus=true;
   setupDialog(d,()=>{if(manager===d){manager=null;rows.clear();list=search=count=status=null;}focusBack(managerReturn);});renderManager();showFlowScrollLockedDialog(d);title.focus({preventScroll:true});void reload();
  }
- const errorText=code=>({'数据已恢复，请刷新当前页面后再编辑':'数据已恢复，请先保留输入内容，再刷新页面后编辑。','无法读取备份状态，请刷新页面':'无法读取备份状态，请先保留输入内容，再刷新页面。',tags_conflict:'标签已在其他页面更新，请取消后重新编辑。',tags_limit:'最多添加 5 个标签。',tags_value:'标签需为 1～24 字。',tags_duplicate:'这个标签已经添加了。',tags_capacity:'标签记录已达到本机容量上限。',tags_version:'标签数据版本不兼容，原数据已保留。',tags_data:'标签数据暂时无法读取，原数据已保留。',tags_stale:'页面已变化，本次未保存。',tags_source_reload:'来源数据已更新，请刷新页面后重新编辑。'}[code]||'保存失败，请重试；输入内容已保留。');
+ const errorText=code=>({backup_generation_stale:'数据已恢复，请先保留输入内容，再刷新页面后编辑。','数据已恢复，请刷新当前页面后再编辑':'数据已恢复，请先保留输入内容，再刷新页面后编辑。','无法读取备份状态，请刷新页面':'无法读取备份状态，请先保留输入内容，再刷新页面。',tags_conflict:'标签已在其他页面更新，请取消后重新编辑。',tags_limit:'最多添加 5 个标签。',tags_value:'标签需为 1～24 字。',tags_duplicate:'这个标签已经添加了。',tags_capacity:'标签记录已达到本机容量上限。',tags_version:'标签数据版本不兼容，原数据已保留。',tags_data:'标签数据暂时无法读取，原数据已保留。',tags_stale:'页面已变化，本次未保存。',tags_source_reload:'来源数据已更新，请刷新页面后重新编辑。'}[code]||'保存失败，请重试；输入内容已保留。');
  function render(){paintAnchors();renderManager();}
  function end(s){
   const key=keyFor(s.place,s.person.uid);if(drafts.get(key)!==s)return;
@@ -175,7 +175,7 @@ export function appearanceUserTags(doc,{send=message=>flowBackupSend(message),to
   if(!live(token,owner)||drafts.get(keyFor(s.place,s.person.uid))!==s)throw Error('tags_stale');
   const r=await send({type:'user-tags:put',account:owner,person:s.person,tags,baseRevision:s.baseRevision,sourceFrom,sourceContext:s.sourceContext});
   if(!live(token,owner))return;
-  if(!r?.ok){if(r?.error==='tags_conflict')void reload();throw Error(r?.error||'tags_save');}
+  if(!r?.ok){if(r?.error==='tags_conflict')void reload();throw Error(r?.code||r?.error||'tags_save');}
   accept(r.data);end(s);
  }
  function begin(p,place,host){

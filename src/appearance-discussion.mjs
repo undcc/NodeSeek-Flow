@@ -11,7 +11,7 @@ const DISCUSSION_SERIAL_PAUSE=100;
 // Data and relationships are complete. Only the number of mounted rows is bounded.
 const DISCUSSION_VIEW_BATCH=32;
 export function appearanceDiscussion(doc,{afterChange=()=>{},storage=doc.defaultView.chrome?.storage?.local,interval=200,concurrency=3,serialPause=DISCUSSION_SERIAL_PAUSE,timeout=15000,autoTimeout=DISCUSSION_AUTO_TIMEOUT,queue:providedQueue}={}){
- let treeWindow=null,progressive=null;
+ let treeWindow=null,progressive=null,opening=null;
  const author=discussionAuthorFilter(doc,()=>revealThrough(Infinity));
  const win=doc.defaultView,queue=providedQueue||readingRequests(win,{interval,concurrency,timeout}),root=doc.documentElement;
  let disposed=false,prefs={...DISCUSSION_DEFAULTS},loaded=false,loading=false,list=null,bar=null,footer=null,heading=null,headingRow=null,loadingIndicator=null,progressIndicator=null,session=null,path='',account='',generation=0,initializing=false,task=null,rendered=false,paused=false,error='',appendFailed=false,attempted=false,next=0,totalBytes=0,requests=0,maxInFlight=0,elapsedMs=0,pagesReadyAt=null,guard=0,contextController=null;
@@ -22,7 +22,7 @@ export function appearanceDiscussion(doc,{afterChange=()=>{},storage=doc.default
  function action(text,fn){const b=button(text,fn);b.className='flow-discussion-cta';b.dataset.flowDiscussionAction=text;const svg=doc.createElementNS('http://www.w3.org/2000/svg','svg'),path=doc.createElementNS('http://www.w3.org/2000/svg','path');svg.setAttribute('viewBox','0 0 20 20');svg.setAttribute('aria-hidden','true');path.setAttribute('d','M4 3v10c0 2 1 3 3 3h2M4 7h5M12 5h5M12 10h5M12 15h5');svg.append(path);b.prepend(svg);return b;}
  const own=n=>{n.dataset.flowOwned='';owned.add(n);return n;};
  // Remote copies arrive after the native one-time ANSI scan. Original rows remain native.
- const reports=appearanceNqPreview(doc,{rootSelector:'.comments [data-flow-discussion-remote]>.post-content,.comments .flow-discussion-context-body',observe:false,maxReports:100,batchSize:1});
+ const reports=appearanceNqPreview(doc,{rootSelector:'.comments [data-flow-discussion-remote]>.post-content,.comments .flow-discussion-context-body,.nsk-post>[data-flow-discussion-opening]>.post-content',observe:false,maxReports:100,batchSize:1});
  function contentChanged(){if(doc.readyState!=='loading')reports.sync(!disposed&&!!list&&root.hasAttribute('data-flow-style'));afterChange();discussionLayoutState(list?.parentElement);}
  doc.addEventListener('DOMContentLoaded',contentChanged,{once:true});
  const editing=()=>!!doc.activeElement?.closest?.('#editor,.md-editor')||!!doc.querySelector('.flow-reply-dock');
@@ -49,6 +49,13 @@ export function appearanceDiscussion(doc,{afterChange=()=>{},storage=doc.default
   list?.classList.remove('flow-discussion-list');for(const [n,hidden]of pagers)n.hidden=hidden;pagers.clear();rendered=false;
  }
  async function mountMenus(){await bridge('mount',{key:session.key});contentChanged();}
+ function mountOpening(){
+  if(!opening||session?.page===1||!prefs.enabled)return;
+  const host=doc.querySelector('.nsk-post');if(!host||host.querySelector(':scope>.content-item'))return;
+  // Later native pages omit the opening post. Reuse the already validated first-page read.
+  const row=own(discussionClone(doc,opening.row,opening.source));row.dataset.flowDiscussionOpening='';
+  const floor=row.querySelector('.floor-link');if(floor)floor.href=opening.source+'#0';host.append(row);
+ }
  function ordinary(){progressive=null;if(!session||!list)return;const m=mark();cleanView();for(const {node:n,anchor,id}of originals){n.id=id;anchor.after(n);}const visible=new Set(originals.map(x=>x.node.dataset.commentId));for(const p of [...shownPages].sort((a,b)=>a-b))for(const f of pages.get(p)||[]){const r=records.get(f);if(!r||visible.has(String(r.data.commentId)))continue;visible.add(String(r.data.commentId));list.append(r.node);}busy(false);contentChanged();bridge('prune').catch(()=>{});ordinaryContexts();scrollRestore(m);syncAuthor();}
  function simplify(row,r,graph){const body=row.querySelector(':scope>.post-content'),parent=graph.parents.get(r.floor);if(!body)return;r.contextRow=null;
   if(parent){for(const {block,refs}of discussionQuoteBlocks(body,route(),r.floor)){
@@ -124,7 +131,7 @@ export function appearanceDiscussion(doc,{afterChange=()=>{},storage=doc.default
   try{await p.work;}finally{p.work=null;}
  }
  async function render(){
-  if(!session||task?.controller.signal.aborted||editing())throw Error('回复框正在使用，稍后可继续整理');const m=mark();cleanView();const graph=discussionRelations([...records.values()]);list.classList.add('flow-discussion-list');
+  if(!session||task?.controller.signal.aborted||editing())throw Error('回复框正在使用，稍后可继续整理');const m=mark();cleanView();mountOpening();const graph=discussionRelations([...records.values()]);list.classList.add('flow-discussion-list');
   const featured=[...records.values()].filter(r=>r.promoted).sort((a,b)=>Number(b.data.pined)-Number(a.data.pined));let featuredList;
   if(featured.length){const wrap=own(node('li','flow-discussion-featured')),title=node('div','flow-discussion-featured-title');title.append(node('span','flow-discussion-featured-label',featured.some(r=>r.data.pined)?(featured.some(r=>r.data.hot)?'置顶 · 热门':'置顶'):'热门'));featuredList=node('ul','flow-discussion-featured-list');wrap.append(title,featuredList);list.append(wrap);}
   const canonical=new Map(),children=new Map(),order=[],levels=new Map(),stack=graph.roots.map(floor=>[floor,floor,0]).reverse();
@@ -201,6 +208,7 @@ export function appearanceDiscussion(doc,{afterChange=()=>{},storage=doc.default
   if(totalBytes+text.length*2>26214400)throw Error('已达到本页内存保护上限');
   const rows=new Map(parsed.rows.map(n=>[n.dataset.commentId,n]));await bridge('register',{key:session.key,records:parsed.comments});valid(token);if(signal.aborted)throw new win.DOMException('已取消','AbortError');
   for(const data of parsed.comments)record(data,discussionClone(doc,rows.get(String(data.commentId)),url),url+'#'+data.floorIndex);
+  if(page===1&&session.page!==1)opening=parsed.opening?{row:discussionClone(doc,parsed.opening,url),source:url}:null;
   if(!pages.has(page))totalBytes+=text.length*2;pages.set(page,[...new Set(parsed.comments.map(c=>c.floorIndex))]);session.pages=Math.max(session.pages,parsed.pages);surface();if(progressive?.ready&&session.pages<=DISCUSSION_AUTO_PAGES)await mergeProgressive();
  }
  function cancel(){generation++;contextController?.abort();contextController=null;task?.controller.abort();task=null;win.clearTimeout(guard);guard=0;busy(false);}
@@ -262,7 +270,7 @@ export function appearanceDiscussion(doc,{afterChange=()=>{},storage=doc.default
   initialize().then(()=>{if(initToken!==generation||!session)return;win.clearTimeout(guard);if(prefs.enabled&&session.pages<=DISCUSSION_AUTO_PAGES){start(true,Math.max(1,autoTimeout-(Date.now()-initStart)));}else{busy(false);surface();ordinaryContexts();fetchContexts();}}).catch(e=>{if(initToken!==generation)return;busy(false);attempted=true;error=discussionFailureText(e);surface();});
  }
  function restore(){cancel();ordinary();}
- function reset(){reports.sync(false);author.reset();blockObserver?.disconnect();blockObserver=null;cancel();ordinary();for(const n of owned)n.remove();owned.clear();for(const {node:n,anchor,id}of originals){n.id=id;anchor.replaceWith(n);delete n.dataset.flowFloor;}for(const r of records.values())if(!r.original)r.node.remove();originals.length=0;records.clear();ids.clear();pages.clear();shownPages.clear();bar?.remove();footer?.remove();headingRow?.remove();loadingIndicator?.remove();progressIndicator?.remove();discussionLayoutState(list?.parentElement);list?.removeAttribute('aria-busy');list=bar=footer=heading=headingRow=loadingIndicator=progressIndicator=null;author.reset();session=null;attempted=paused=rendered=initializing=false;error='';appendFailed=false;totalBytes=0;next=0;pagesReadyAt=null;bridge('reset').catch(()=>{});contentChanged();}
+ function reset(){reports.sync(false);author.reset();blockObserver?.disconnect();blockObserver=null;cancel();ordinary();for(const n of owned)n.remove();owned.clear();for(const {node:n,anchor,id}of originals){n.id=id;anchor.replaceWith(n);delete n.dataset.flowFloor;}for(const r of records.values())if(!r.original)r.node.remove();originals.length=0;records.clear();ids.clear();pages.clear();shownPages.clear();bar?.remove();footer?.remove();headingRow?.remove();loadingIndicator?.remove();progressIndicator?.remove();discussionLayoutState(list?.parentElement);list?.removeAttribute('aria-busy');list=bar=footer=heading=headingRow=loadingIndicator=progressIndicator=null;author.reset();session=null;opening=null;attempted=paused=rendered=initializing=false;error='';appendFailed=false;totalBytes=0;next=0;pagesReadyAt=null;bridge('reset').catch(()=>{});contentChanged();}
  function dispose(){if(disposed)return;disposed=true;doc.removeEventListener('DOMContentLoaded',contentChanged);reset();}
  function settingsChanged(value){if(disposed)return;const before=prefs;prefs=discussionSettings(value);loaded=true;settingsRoot();if(before.enabled!==prefs.enabled){reset();sync();}else if(rendered){if(progressive){progressive.ready=false;mergeProgressive().catch(()=>{ordinary();surface();});}else render().catch(()=>{ordinary();surface();});}else if(!prefs.enabled&&!prefs.autoPagination)reset();else sync();}
  function inspect(){return {pages:pages.size,total:session?.pages,records:records.size,rendered,view:rendered?'tree':'native',running:!!task,displayed:rendered?treeWindow?.count:undefined,displayedPages:progressive?.ready?progressive.through:undefined,firstReadyAt:progressive?.firstReadyAt,partial:session?.partial??true,requests,maxInFlight,elapsedMs,pagesReadyAt,mode:task?.kind||null,next,cooldown:queue.inspect()};}

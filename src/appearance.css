@@ -79,7 +79,7 @@ html[data-flow-style] .nsk-new-member-board>div{display:none}
 html[data-flow-style] .nsk-new-member-board .new-member-item{width:auto;min-width:0;margin:0;font-size:var(--flow-type-10);color:var(--flow-muted);overflow:hidden}
 html[data-flow-style] .nsk-new-member-board .new-member-item>div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 html[data-flow-style] .nsk-new-member-board .avatar-normal{width:30px;height:30px}
-html[data-flow-style] .flow-services .flow-service-link{display:flex!important;align-items:center;gap:10px;padding:12px 0!important;min-height:34px;margin:0!important;border:0!important;border-bottom:1px solid var(--flow-line)!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;text-decoration:none;color:var(--flow-text);width:100%!important;box-sizing:border-box}
+html[data-flow-style] .flow-services .flow-service-link{display:flex!important;align-items:center;gap:10px;padding:12px 0!important;min-height:34px;margin:0!important;border:0!important;border-bottom:1px solid var(--flow-line)!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;filter:none;text-decoration:none;color:var(--flow-text);width:100%!important;box-sizing:border-box}
 html[data-flow-style] .flow-services .flow-service-link:last-child{border-bottom:0!important;padding-bottom:0!important}
 html[data-flow-style] .flow-service-link:hover{background:var(--flow-soft)!important}
 html[data-flow-style] .flow-service-icon{width:34px;height:34px;border-radius:7px;background:var(--flow-soft);display:grid;place-items:center;flex-shrink:0;color:var(--flow-accent)}
@@ -95,6 +95,7 @@ html[data-flow-style] .nsk-content-meta-info,html[data-flow-style] .content-info
 html[data-flow-style] .post-content{color:var(--flow-text);font-size:var(--flow-font-body);line-height:var(--flow-leading-body);overflow-wrap:anywhere;margin:20px 0}
 html[data-flow-style] .post-content :is(h2,h3,h4){color:var(--flow-text);line-height:1.6;border-color:var(--flow-line)}
 html[data-flow-style] .post-content a{color:var(--flow-accent)}
+html[data-flow-style="dark"] .post-content a[href^="/member?t="]{color:var(--flow-accent)}
 /* Native stickers own their size, margins and inline middle alignment. */
 html[data-flow-style] .post-content img:not(.sticker){max-width:95%;height:auto;border-radius:6px}
 html[data-flow-style] .post-content pre{max-width:100%;overflow:auto;background:var(--flow-soft);color:var(--flow-text);border:0;border-radius:6px;padding:16px;box-sizing:border-box}

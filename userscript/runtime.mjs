@@ -10,12 +10,30 @@ export async function startUserscript(gm,build){
  const topLevel=window===window.top,canonical=location.origin==='https://www.nodeseek.com';
  const numeric=()=>{const values=crypto.getRandomValues(new Uint32Array(2));return values[0]*1048576+(values[1]>>>12);};
  const initial=new URL(location.href),token=initial.hash.match(/^#nsf-open=([a-f0-9-]{36})$/)?.[1];
+ const changes=flowEvent(),contentMessages=flowEvent();
+ const localStore=userscriptStorage(gm,{prefix,changed:changes});
+ const nativeFetch=window.fetch.bind(window),clientGlobals={};
+ clientGlobals.__flowAppearancePaint=(owner,painted)=>{if(owner!==document)return;if(painted)build.prepaint?.painted();else build.prepaint?.release();};
+ let appearanceStarted=false,contentResources;
+ function startAppearance(){
+  if(appearanceStarted)return true;
+  // Check extension ownership before applying the userscript's own root attributes.
+  if(document.documentElement?.dataset.flowStyle){build.prepaint?.release();return false;}
+  const style=gm.addStyle(build.appearanceCSS);build.prepaint?.stylesheet?.(style);
+  const api={storage:{local:{get:keys=>localStore.local.get(keys)}}};
+  build.boot(api,clientGlobals,nativeFetch);build.prepaint?.follow(clientGlobals.__flowAppearanceBoot);appearanceStarted=true;return true;
+ }
+ // Paint independently of tab identity and encrypted transport initialization.
+ const initialSurface=canonical&&topLevel&&['options','popup','nodeimage-connect','broker'].includes(initial.searchParams.get('flow-userscript'));
+ if(!token&&!initialSurface&&/^https:\/\/(www\.)?nodeseek\.com$/.test(location.origin)){
+  if(build.prepare)await build.prepare('appearance');
+  if(startAppearance()&&build.prepare){contentResources=build.prepare('content');void contentResources.catch(()=>{});}
+ }
  let opened=token?await gm.getValue(prefix+'open:'+token):null;
  if(opened){const target=new URL(opened.real);if(opened.expires<Date.now()||target.origin!==initial.origin||target.pathname!==initial.pathname)opened=null;}
  if(opened){history.replaceState(null,'',opened.real);await gm.deleteValue(prefix+'open:'+token);}
  const tabState=await gm.getTab();
- if(opened)tabState.flowTabId=opened.id;
- tabState.flowTabId??=numeric();await gm.saveTab(tabState);
+ if(opened||tabState.flowTabId==null){tabState.flowTabId=opened?opened.id:numeric();await gm.saveTab(tabState);}
  const tabId=tabState.flowTabId,frameId=topLevel?0:numeric();
  const route=canonical&&topLevel?new URL(location.href).searchParams.get('flow-userscript'):null;
  const surface=['options','popup','nodeimage-connect','broker'].includes(route)?route:null;
@@ -28,9 +46,7 @@ export async function startUserscript(gm,build){
   const task=Promise.resolve(gm[method](...args));writes.add(task);void task.finally(()=>writes.delete(task)).catch(()=>{});return task;
  }
  const metadata=()=>({tabId,frameId,documentId:docId,url:virtualURL(),origin:surface&&surface!=='broker'?base.slice(0,-1):location.origin,role,suspended:!alive,active:document.hasFocus(),incognito:!!gm.info.isIncognito});
- const transport=await userscriptTransport(gm,{id:docId,metadata,prefix});
- const changes=flowEvent(),contentMessages=flowEvent();
- const localStore=userscriptStorage(gm,{prefix,changed:changes});
+ const transport=await userscriptTransport(gm,{id:docId,metadata,prefix,canCollect:()=>alive&&role==='broker'&&ownsLock()});
  const sender=peer=>({id,url:peer.url,origin:peer.origin,frameId:peer.frameId,documentId:peer.documentId,tab:{id:peer.tabId,url:peer.url,active:peer.active,incognito:peer.incognito,windowId:1}});
  const settingsPeer=peer=>[base+'options.html',base+'popup.html'].some(url=>peer.url===url||peer.url.startsWith(url+'#'));
  const rpcTimeout=message=>message?.type==='nodeimage:upload'?75000:message?.type==='ni-site:file'?40000:30000;
@@ -59,7 +75,7 @@ export async function startUserscript(gm,build){
   const url=realURL(options.url),u=new URL(url),newId=numeric();
   if(!['https:','http:'].includes(u.protocol)||u.username||u.password)throw Error('页面地址无效');
   let destination=url;
-  if(['www.nodeseek.com','nodeseek.com','www.nodeimage.com','nodequality.com'].includes(u.hostname)&&u.protocol==='https:'){
+  if(['www.nodeseek.com','nodeseek.com','www.nodeimage.com','nodequality.com','tcpquality.ibsgss.uk'].includes(u.hostname)&&u.protocol==='https:'){
    const ticket=crypto.randomUUID();await gm.setValue(prefix+'open:'+ticket,{id:newId,real:url,expires:Date.now()+120000});u.hash='nsf-open='+ticket;destination=u.href;
   }
   const handle=gm.openInTab(destination,{active:options.active!==false,insert:true,setParent:true});openedTabs.set(newId,handle);
@@ -134,9 +150,9 @@ export async function startUserscript(gm,build){
   };
   return {api,runtimeMessages,installed,startup,removed,updated,menuClicks,rules,closed,observe,dispose(){clearInterval(watchTimer);watched.clear();}};
  }
- const client=makeAPI(),nativeFetch=window.fetch.bind(window);
+ const client=makeAPI();
  const makeGlobals=(api,fetcher)=>({chrome:api,browser:{runtime:api.runtime},fetch:fetcher});
- const clientGlobals=makeGlobals(client.api,nativeFetch);
+ Object.assign(clientGlobals,makeGlobals(client.api,nativeFetch));
  transport.onMessage(async(value,peer)=>{
   if(value?.kind==='ping')return {alive:alive&&(role!=='broker'||ownsLock()),role};
   if(value?.kind==='content'){
@@ -170,6 +186,8 @@ export async function startUserscript(gm,build){
   await gm.getTab();
   const hold=async owns=>{
    if(!alive)return;
+   const preparedEpoch=epoch;if(build.prepare)await build.prepare('background');
+   if(!alive||epoch!==preparedEpoch||!owns())return;
    ownsLock=owns;
    const done=new Promise(resolve=>{releaseLeader=resolve;}),ownedGM=dataGM(epoch),store=userscriptStorage(ownedGM);
    role='broker';background=makeAPI(true,store);const current=background;
@@ -177,6 +195,7 @@ export async function startUserscript(gm,build){
    const fetcher=userscriptFetch(gm,{rules:()=>[...current.rules.values()]});
    build.background(current.api,makeGlobals(current.api,fetcher),fetcher,userscriptBodies(ownedGM),userscriptJournal(ownedGM),userscriptCredentials(ownedGM));
    await transport.publish();await ownedGM.setValue(prefix+'leader',docId);
+   void transport.collect().catch(()=>{});
    const previous=await gm.getValue(prefix+'version');
    if(previous!==build.manifest.version)background.installed.emit({reason:previous?'update':'install',previousVersion:previous});
    if(previous!==build.manifest.version)await ownedGM.setValue(prefix+'version',build.manifest.version);
@@ -197,9 +216,10 @@ export async function startUserscript(gm,build){
  let iconListener;
  if(topLevel){
   gm.registerMenuCommand('NodeSeek Flow · 设置',()=>void openSettings('options'));
-  let quickMenu;
+  let quickMenu,iconRevision=0;
   const showIcon=value=>{const unread=Object.values(value?.path||{}).some(path=>path.includes('-update.png'));quickMenu=gm.registerMenuCommand('NodeSeek Flow · 快捷设置'+(unread?' 🔴':''),()=>void openSettings('popup'),quickMenu===undefined?undefined:{id:quickMenu});};
-  iconListener=gm.addValueChangeListener(prefix+'icon',(_key,_old,value)=>showIcon(value));showIcon(await gm.getValue(prefix+'icon'));
+  iconListener=gm.addValueChangeListener(prefix+'icon',(_key,_old,value)=>{iconRevision++;if(alive)showIcon(value);});
+  const revision=iconRevision;void gm.getValue(prefix+'icon').then(value=>{if(alive&&revision===iconRevision)showIcon(value);}).catch(()=>{if(alive&&revision===iconRevision)showIcon();});
   gm.registerMenuCommand('NodeSeek Flow · 打开后台',()=>gm.openInTab('https://www.nodeseek.com/?flow-userscript=broker',{active:false}));
  }
  if(!canonical&&topLevel){const leader=await gm.getValue(prefix+'leader');if(!leader||(await clients()).every(p=>p.id!==leader))gm.openInTab('https://www.nodeseek.com/?flow-userscript=broker',{active:false});}
@@ -209,6 +229,8 @@ export async function startUserscript(gm,build){
  const ready=()=>document.readyState!=='loading'?Promise.resolve():new Promise(resolve=>document.addEventListener('DOMContentLoaded',resolve,{once:true}));
  if(surface){
   await ready();
+  if(build.prepare&&surface!=='broker')await build.prepare(surface==='nodeimage-connect'?'connect':'settings');
+  if(!alive)return;
   document.title=surface==='broker'?'NodeSeek Flow 后台':surface==='nodeimage-connect'?'连接 NodeImage · NodeSeek Flow':'设置 · NodeSeek Flow';
   document.head.replaceChildren();document.body.replaceChildren();
   if(surface==='broker'){const main=document.createElement('main');main.textContent='NodeSeek Flow 油猴后台。保留此标签页可维持跨标签功能；关闭后由其他 NodeSeek 页面接续。';document.body.append(main);return;}
@@ -222,21 +244,23 @@ export async function startUserscript(gm,build){
  }
  if(/^https:\/\/(www\.)?nodeseek\.com$/.test(location.origin)){
   if(gm.info.isIncognito)return;
+  if(build.prepare){if(!appearanceStarted)await build.prepare('appearance');await(contentResources??build.prepare('content'));}
+  if(!alive)return;
   // Do not run alongside the extension's content scripts.
-  if(document.documentElement?.dataset.flowStyle){console.warn('NodeSeek Flow extension is already active; userscript skipped.');return;}
-  gm.addStyle(build.appearanceCSS);
-  build.boot(client.api,clientGlobals,nativeFetch);
+  if(!startAppearance()){console.warn('NodeSeek Flow extension is already active; userscript skipped.');return;}
   for(const script of build.nativeScripts){if(!script.allFrames&&!topLevel||script.notification&&!location.pathname.startsWith('/notification'))continue;
    const inject=()=>{const node=gm.addElement('script',{textContent:script.code});node?.remove();};
    if(script.idle)void ready().then(inject);else inject();
   }
-  await broker();build.content(client.api,clientGlobals,nativeFetch);
+  build.content(client.api,clientGlobals,nativeFetch);
   let lastLink=null;
   document.addEventListener('contextmenu',event=>{const link=event.target?.closest?.('.post-content a[href],.signature a[href]');lastLink=event.isTrusted&&link?{url:link.href,at:Date.now()}:null;},false);
   gm.registerMenuCommand('保留最近右键链接的 AFF 打开',()=>{if(lastLink&&Date.now()-lastLink.at<120000)void request({kind:'menu',linkUrl:lastLink.url});});
  }else if(location.origin==='https://www.nodeimage.com'){
+  if(build.prepare)await build.prepare('nodeimage');if(!alive)return;
   build.nodeimage(client.api,clientGlobals,userscriptFetch(gm));
- }else if(location.origin==='https://nodequality.com'&&location.pathname.startsWith('/r/')){
+ }else if(['https://nodequality.com','https://tcpquality.ibsgss.uk'].includes(location.origin)&&location.pathname.startsWith('/r/')){
+  if(build.prepare)await build.prepare('nq');if(!alive)return;
   gm.addStyle(build.nqCSS);gm.addElement('script',{textContent:build.nqNative}).remove();build.nq(client.api,clientGlobals,nativeFetch);
  }
  return {client,transport};

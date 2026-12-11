@@ -10,6 +10,7 @@ html[data-flow-style]:is([data-flow-page="post"],[data-flow-page="compose"]) .md
 html[data-flow-style]:is([data-flow-page="post"],[data-flow-page="compose"]) .md-editor .CodeMirror-linenumbers{min-width:32px}
 html[data-flow-style]:is([data-flow-page="post"],[data-flow-page="compose"]) .md-editor .CodeMirror-linenumber{padding-right:8px;color:var(--flow-muted)}
 html[data-flow-style]:is([data-flow-page="post"],[data-flow-page="compose"]) .md-editor .CodeMirror-placeholder{color:var(--flow-muted)!important;opacity:.75}
+html[data-flow-style="dark"]:is([data-flow-page="post"],[data-flow-page="compose"]) .md-editor .CodeMirror-placeholder{opacity:1}
 html[data-flow-style]:is([data-flow-page="post"],[data-flow-page="compose"]) .md-editor .CodeMirror-cursor{border-left-color:var(--flow-text)}
 html[data-flow-style]:is([data-flow-page="post"],[data-flow-page="compose"]) .md-editor .CodeMirror-selected{background:color-mix(in srgb,var(--flow-selection-ink) 15%,var(--flow-surface))}
 html[data-flow-style][data-flow-page="post"] .md-editor .content-area{padding:6px 20px 8px}

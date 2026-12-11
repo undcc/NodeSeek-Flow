@@ -20,7 +20,7 @@ html[data-flow-style][data-flow-page] #nsk-frame .md-editor .mde-toolbar .toolba
   html[data-flow-style][data-flow-page=post] #nsk-frame .md-editor .mde-toolbar{flex-wrap:nowrap;column-gap:0}
   html[data-flow-style][data-flow-page=post] #nsk-frame .md-editor .mde-toolbar .toolbar-item{width:26px;min-width:26px;flex:none}
   html[data-flow-style][data-flow-page=post] #nsk-frame .md-editor .mde-toolbar .sep{margin-inline:4px}
-  html[data-flow-style][data-flow-page=post] #nsk-frame .md-editor .flow-nq-tools{flex:0 0 auto;flex-wrap:nowrap;column-gap:8px}
+  html[data-flow-style][data-flow-page=post] #nsk-frame .md-editor .flow-nq-tools{flex:0 1 auto;flex-wrap:nowrap;column-gap:8px}
  }
 }
 
@@ -189,6 +189,6 @@ html[data-flow-style][data-flow-preview-frame] #nsk-frame .flow-dock-floating{--
   html[data-flow-style][data-flow-preview-frame] #nsk-frame .md-editor .mde-toolbar{flex-wrap:nowrap;column-gap:0}
   html[data-flow-style][data-flow-preview-frame] #nsk-frame .md-editor .mde-toolbar .toolbar-item{width:26px;min-width:26px;flex:none}
   html[data-flow-style][data-flow-preview-frame] #nsk-frame .md-editor .mde-toolbar .sep{margin-inline:4px}
-  html[data-flow-style][data-flow-preview-frame] #nsk-frame .md-editor .flow-nq-tools{flex:0 0 auto;flex-wrap:nowrap;column-gap:8px}
+  html[data-flow-style][data-flow-preview-frame] #nsk-frame .md-editor .flow-nq-tools{flex:0 1 auto;flex-wrap:nowrap;column-gap:8px}
  }
 }

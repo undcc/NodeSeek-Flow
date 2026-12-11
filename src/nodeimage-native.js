@@ -28,7 +28,8 @@
      const guard=helperGuards.get(node);
      if(guard?.id!==m.id||guard.dispatched||!cm.isClean(old.gen)||typeof m.bytes!=='string'||!m.bytes.length||m.bytes.length>11184812)return;
      try{
-       const bytes=Uint8Array.from(atob(m.bytes),c=>c.charCodeAt(0));if(!bytes.length||bytes.length>8388608)return;
+       const binary=atob(m.bytes),bytes=new Uint8Array(binary.length);
+       for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);if(!bytes.length||bytes.length>8388608)return;
        // Page-owned files remain visible to page upload handlers.
        const transfer=new DataTransfer();transfer.items.add(new File([bytes],'VPS剩余价值.png',{type:'image/png'}));
        const event=new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:transfer});

@@ -1,11 +1,11 @@
 // Full settings manager uses the same ID/revision store as native editor shortcuts.
 export function settingsPhrases(document,{request,changes,generation=()=>undefined}){
  const w=document.defaultView,esc=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
- const errors={'数据已恢复，请刷新当前页面后再编辑':'数据已恢复，请先保留输入内容，再刷新页面后编辑。','无法读取备份状态，请刷新页面':'无法读取备份状态，请先保留输入内容，再刷新页面。',phrases_duplicate:'这条常用语已存在。',phrases_conflict:'这条常用语已在其他页面修改或删除。输入已保留，请取消后重新编辑。',phrases_capacity:'常用语空间已满，请删除不再需要的内容后重试。',phrases_text:'请输入 1～10000 字的常用语。',phrases_data:'常用语数据暂不可用，原数据已保留。'};
+ const errors={backup_generation_stale:'数据已恢复，请先保留输入内容，再刷新页面后编辑。','数据已恢复，请刷新当前页面后再编辑':'数据已恢复，请先保留输入内容，再刷新页面后编辑。','无法读取备份状态，请刷新页面':'无法读取备份状态，请先保留输入内容，再刷新页面。',phrases_duplicate:'这条常用语已存在。',phrases_conflict:'这条常用语已在其他页面修改或删除。输入已保留，请取消后重新编辑。',phrases_capacity:'常用语空间已满，请删除不再需要的内容后重试。',phrases_text:'请输入 1～10000 字的常用语。',phrases_data:'常用语数据暂不可用，原数据已保留。'};
  const icon=name=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${{add:'M12 5v14 M5 12h14',edit:'m15 5 4 4 M4 20l4-1 12-12a2.8 2.8 0 0 0-4-4L4 15Z',delete:'M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13 M10 11v5 M14 11v5'}[name]}"/></svg>`;
  let entries=[],error='',editing=null,busy=false,loaded=false,alive=true,epoch=0,returnFocus=null,editingGeneration;
  const dialog=document.createElement('dialog');dialog.id='phrase-editor';dialog.setAttribute('aria-labelledby','phrase-editor-title');document.body.append(dialog);
- const errorText=e=>errors[e.message]||'未能保存或读取常用语，请重试。';
+ const errorText=e=>errors[e.code||e.message]||'未能保存或读取常用语，请重试。';
  function items(){
   if(!loaded)return '<p class="phrase-empty">正在读取常用语…</p>';
   if(error)return `<p class="phrase-error" role="alert">${esc(error)}</p><button data-phrase-retry>重试</button>`;

@@ -1,6 +1,6 @@
 {
   "name": "nodeseek-flow",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -15,7 +15,9 @@
     "check:firefox": "node scripts/check.mjs --target firefox",
     "build:userscript": "node scripts/build-userscript.mjs",
     "check:userscript": "node scripts/check-userscript.mjs",
-    "build:greasyfork": "node scripts/build-greasyfork.mjs"
+    "build:greasyfork": "node scripts/build-greasyfork.mjs",
+    "build:userscript:github": "node scripts/build-userscript-github.mjs",
+    "check:userscript:github": "node scripts/check-userscript-github.mjs"
   },
   "dependencies": {
     "@xterm/xterm": "5.5.0",
@@ -23,6 +25,7 @@
   },
   "devDependencies": {
     "@babel/parser": "7.29.12",
-    "prettier": "2.8.8"
+    "prettier": "2.8.8",
+    "esbuild": "0.28.2"
   }
 }

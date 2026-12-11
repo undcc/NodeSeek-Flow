@@ -9,8 +9,9 @@
    (async()=>{
      const {mime,bytes,key}=m;
      if(!['image/png','image/jpeg','image/webp','image/gif','image/avif'].includes(mime)||typeof bytes!=='string'||bytes.length>11184812||typeof key!=='string')throw Error('file');
-     const form=new FormData(),binary=atob(bytes);
-     form.append('image',new Blob([Uint8Array.from(binary,c=>c.charCodeAt(0))],{type:mime}),'image.'+(mime==='image/jpeg'?'jpg':mime.slice(6)));
+     const form=new FormData(),binary=atob(bytes),decoded=new Uint8Array(binary.length);
+     for(let i=0;i<binary.length;i++)decoded[i]=binary.charCodeAt(i);
+     form.append('image',new Blob([decoded],{type:mime}),'image.'+(mime==='image/jpeg'?'jpg':mime.slice(6)));
      // Use the supplied key without falling back to a different signed-in account.
 
      let webKey;try{
