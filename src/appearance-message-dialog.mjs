@@ -1,10 +1,11 @@
 // present the native notification root in a dialog, never clone its editor.
 // Keep the click-time list visible through native route loading and image decoding.
+import {messageListReturn} from './message-history-window.mjs';
 import {lockMessagePage} from './message-page-lock.mjs';
 export function messageDialog(doc){
   const w=doc.defaultView;
   let active=null,clicked=null,listImage=null,listScroll=null,listHref='',listening=false,frame=0,background=null,lock=null,returning=null;
-  let bottom=null,capturedPanel=null;
+  let bottom=null,capturedPanel=null,returnPosition=null;
   const route=()=>new URLSearchParams(doc.location.hash.split('?')[1]||'');
   const nativeContent=panel=>[...panel.children].find(n=>n.matches('div:not(.app-switch):not([data-flow-owned])'));
   const movedContent=()=>active&&nativeContent(active.panel);
@@ -23,6 +24,7 @@ export function messageDialog(doc){
     if(active||lock||typeof w.HTMLDialogElement?.prototype.showModal!=='function'||!panel||e.defaultPrevented||e.button>0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
     let url;try{url=new URL(a.href,doc.location.href);}catch{return;}
     if(url.origin!==doc.location.origin||url.pathname!==doc.location.pathname||!/^#\/message\?/.test(url.hash)||new URLSearchParams(url.hash.split('?')[1]).get('mode')!=='talk')return;
+    returnPosition=messageListReturn(a);
     clicked=a;listHref=a.getAttribute('href');listScroll=[w.scrollX,w.scrollY];
     listImage=panel.cloneNode(true);listImage.classList.remove('flow-message-dialog-host');
     for(const n of [listImage,...listImage.querySelectorAll('*')]){
@@ -87,11 +89,12 @@ export function messageDialog(doc){
     if(frame){w.cancelAnimationFrame(frame);frame=0;}
     returning=null;unmount();background?.remove();background=null;capturedPanel?.classList.remove('flow-message-dialog-captured');capturedPanel=null;thaw();
     if(restoreFocus){
+      if(route().get('mode')==='list')returnPosition?.();
       const links=[...doc.querySelectorAll('.nsk-notification .talk-list>a:not(.flow-pm-hidden):not(.flow-pm-filtered)')];
       const target=links.includes(clicked)?clicked:links.find(a=>listHref&&a.getAttribute('href')===listHref);
       target?.focus({preventScroll:true});
     }
-    clicked=null;listImage=null;listScroll=null;listHref='';
+    returnPosition=null;clicked=null;listImage=null;listScroll=null;listHref='';
   }
   function restoreList(panel){
     unmount();

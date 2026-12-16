@@ -34,7 +34,7 @@ html[data-flow-style][data-flow-page=notification] #nsk-frame .nsk-notification 
 html[data-flow-style][data-flow-page=notification] #nsk-frame .nsk-notification .message-input .flow-compose-tabs button{min-height:36px;min-width:36px;padding:0 2px}
 html[data-flow-style][data-flow-page=notification] #nsk-frame .nsk-notification .message-input .flow-compose-tabs button[aria-selected=true]::after{width:26px;left:50%;right:auto;transform:translateX(-50%);bottom:0}
 html[data-flow-style][data-flow-page=notification] #nsk-frame .nsk-notification .message-input .cm-wrapper{margin-top:0}
-html[data-flow-style][data-flow-page=notification] #nsk-frame .flow-message-dialog{--flow-dialog-input-height:160px}
+html[data-flow-style][data-flow-page=notification] #nsk-frame .flow-message-dialog{--flow-dialog-input-height:130px}
 html[data-flow-style][data-flow-page=notification] #nsk-frame .flow-message-dialog .message-input .cm-wrapper:has(.flow-ni-strip){height:calc(var(--flow-dialog-input-height) + 34px);min-height:calc(var(--flow-dialog-input-height) + 34px);max-height:none}
 html[data-flow-style][data-flow-page=notification] #nsk-frame .flow-message-dialog .message-input .CodeMirror-scroll{min-height:0}
 @media(max-height:740px){html[data-flow-style][data-flow-page=notification] #nsk-frame .flow-message-dialog{--flow-dialog-input-height:120px}}
@@ -80,7 +80,7 @@ html[data-flow-style][data-flow-page=compose] #nsk-frame .md-editor .expression{
 html[data-flow-style][data-flow-page=compose] #nsk-frame .md-editor .topic-select{padding-top:4px}
 @media(min-width:701px) and (pointer:fine){
  html[data-flow-style][data-flow-page] #nsk-frame .md-editor .expression :is(.exp-item,.flow-platform-category),
- html[data-flow-style][data-flow-page=notification] #nsk-frame .nsk-notification .message-input .flow-compose-expressions button{min-height:32px;padding-block:0}
+ html[data-flow-style][data-flow-page=notification] #nsk-frame .nsk-notification .message-input .flow-compose-expressions>button{min-height:32px;padding-block:0}
 }
 
 /* The image adapter parks its inactive status outside the hidden editor in preview. */

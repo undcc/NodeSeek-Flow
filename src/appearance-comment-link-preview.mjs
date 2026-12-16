@@ -1,6 +1,7 @@
+import {terminalMeasureFilter} from './terminal-measure.mjs';
 import {commentPreviewURL,commentPreviewResponse} from './comment-link-preview-core.mjs';
 
-export function commentLinkPreview(doc,{queue,accountOf,delay=350,leaveDelay=180,timeout=10000}={}){
+export function commentLinkPreview(doc,{PageObserver=doc.defaultView.MutationObserver,queue,accountOf,delay=350,leaveDelay=180,timeout=10000}={}){
   const win=doc.defaultView,attributes=new Map();
   const frame=win.requestAnimationFrame?.bind(win)||win.setTimeout.bind(win),cancelFrame=win.cancelAnimationFrame?.bind(win)||win.clearTimeout.bind(win);
   let enabled=false,disposed=false,touchFocus=false,container=null,card=null,content=null,anchor=null,suppressed=null;
@@ -99,7 +100,11 @@ export function commentLinkPreview(doc,{queue,accountOf,delay=350,leaveDelay=180
     for(const a of container.querySelectorAll('li.content-item > .post-content a[href]'))if(eligible(a))decorate(a);
     if(anchor&&!valid())hide();
   }
-  const observer=new win.MutationObserver(()=>{if(!scanFrame)scanFrame=frame(scan);});
+  const observer=new PageObserver(records=>{
+    if(scanFrame)return;
+    const measuring=terminalMeasureFilter();
+    if(records.some(r=>!measuring(r)))scanFrame=frame(scan);
+  });
   const events=[];
   const listen=(target,name,fn,options)=>{target.addEventListener(name,fn,options);events.push(()=>target.removeEventListener(name,fn,options));};
   listen(doc,'pointerover',e=>{

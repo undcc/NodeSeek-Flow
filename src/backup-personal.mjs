@@ -1,9 +1,11 @@
+import {CUSTOM_STICKERS_KEY,customStickersState} from './custom-stickers-core.mjs';
 import {SEARCH_RECORDS_KEY,searchRecordsState} from './search-records-core.mjs';
 import {configurationObject} from './configuration-rules.mjs';
 import {tagPerson,tagStoredEntry,USER_TAGS_MAX_USERS} from './user-tags-core.mjs';
 import {bookmarkFields} from './comment-bookmarks-store.mjs';
 import {cbCheckSnapshot} from './bookmark-snapshot.mjs';
 import {recentEntry,RECENT_HISTORY_LIMIT} from './recent-history-core.mjs';
+import {messageArchiveBackupParse} from './message-archive-worker.mjs';
 const bpScope=(s,guest=false)=>typeof s==='string'&&new RegExp('^https://(?:www\\.)?nodeseek\\.com\\|'+(guest?'(?:guest|[1-9]\\d{0,15})':'[1-9]\\d{0,15}')+'$').test(s);
 const bpNumber=n=>Number.isSafeInteger(n)&&n>=0;
 function bpObject(v){if(!v||typeof v!=='object'||Array.isArray(v))throw Error('个人数据格式无效');return v;}
@@ -40,6 +42,7 @@ function bpRecent(raw){
 const bpEmpty=()=>({version:1,revision:0,scopes:{}});
 const bpByPrefix=(raw,prefix)=>Object.fromEntries(Object.entries(raw).filter(([k])=>k.startsWith(prefix)).map(([k,v])=>[k.slice(prefix.length),v]));
 export const BACKUP_PERSONAL_MODULES=Object.freeze([
+ {id:'privateMessages',writer:'message-archive-store.mjs',version:1,optional:true,async read(raw,bodies,archives){return archives?archives.backup():[];},parse:messageArchiveBackupParse,patch:()=>({})},
  {id:'bookmarks',writer:'comment-bookmarks-store.mjs',prefix:'flowCommentBookmarksV1:',version:1,
   async read(raw,bodies){const accounts=bpAccounts(bpByPrefix(raw,this.prefix),bpBookmarkState),snapshots=[];for(const [scope,s]of Object.entries(accounts))for(const e of s.entries)if(e.full===1){const key=[scope,e.postId,e.commentId],data=await bodies.get(key);if(!data)throw Error('收藏正文缺失，请保留本地数据并重试');snapshots.push({key,data});}return this.parse({accounts,snapshots});},
   parse(data){configurationObject(data,['accounts','snapshots']);const accounts=bpAccounts(data.accounts,bpBookmarkState);if(!Array.isArray(data.snapshots))throw Error('收藏正文无效');const refs=new Set();
@@ -50,11 +53,12 @@ export const BACKUP_PERSONAL_MODULES=Object.freeze([
  {id:'contacts',writer:'message-contacts-store.mjs',prefix:'flowMessageContactsV1:',version:1,
   read(raw){return this.parse(bpByPrefix(raw,this.prefix));},parse:data=>bpAccounts(data,bpContactsState),patch:data=>Object.fromEntries(Object.entries(data).map(([s,v])=>['flowMessageContactsV1:'+s,v]))},
  {id:'userTags',writer:'user-tags-store.mjs',key:'flowUserTagsV1',version:1,read(raw){return this.parse(raw[this.key]??bpEmpty());},parse:bpTags,patch:data=>({flowUserTagsV1:data})},
+ {id:'customStickers',writer:'custom-stickers-store.mjs',key:CUSTOM_STICKERS_KEY,version:1,optional:true,read(raw){return customStickersState(raw[this.key]);},parse(data){if(data===undefined)throw Error('stickers_data');return customStickersState(data);},patch:data=>({[CUSTOM_STICKERS_KEY]:data})},
  {id:'searchRecords',writer:'search-records-store.mjs',key:SEARCH_RECORDS_KEY,version:1,optional:true,read(raw){return searchRecordsState(raw[this.key]);},parse:searchRecordsState,patch:data=>({[SEARCH_RECORDS_KEY]:data})},
  {id:'recentHistory',writer:'recent-history-store.mjs',key:'flowRecentHistoryV1',version:1,read(raw){return this.parse(raw[this.key]??bpEmpty());},parse:bpRecent,patch:data=>({flowRecentHistoryV1:data})}
 ]);
 export function backupPersonalKey(key){return BACKUP_PERSONAL_MODULES.some(m=>m.key===key||m.prefix&&key.startsWith(m.prefix));}
-export async function backupPersonalSnapshot(raw,bodies){const data={};for(const m of BACKUP_PERSONAL_MODULES)data[m.id]={version:m.version,data:await m.read(raw,bodies)};return data;}
+export async function backupPersonalSnapshot(raw,bodies,archives){const data={};for(const m of BACKUP_PERSONAL_MODULES)data[m.id]={version:m.version,data:await m.read(raw,bodies,archives)};return data;}
 export function backupPersonalDecode(raw){
  configurationObject(raw,BACKUP_PERSONAL_MODULES.map(m=>m.id));const result={};
  for(const m of BACKUP_PERSONAL_MODULES){const r=raw[m.id];if(r===undefined&&m.optional)continue;configurationObject(r,['version','data']);if(r.version!==m.version)throw Error('个人数据版本不受支持');result[m.id]={version:m.version,data:m.parse(r.data)};}

@@ -123,8 +123,20 @@ export function appearanceCommentBookmarks(doc,{api,accountOf,report,topLevel=tr
     for(const row of doc.querySelectorAll(cbRow)){
       const e=bookmarkReply(row,doc.location),old=rows.get(row);
       if(!e){old?.b.remove();if(row.classList.contains('flow-cb-row'))row.classList.remove('flow-cb-row');rows.delete(row);continue;}
-      if(!old||old.b.parentNode!==row){old?.b.remove();const b=button('toggle',null,()=>toggle(row));b.dataset.flowOwned='';b.append(star());row.append(b);rows.set(row,{e,b});rowState(b,e);}
-      else if(cbKey(old.e)!==cbKey(e)||old.e.floor!==e.floor){old.e=e;rowState(old.b,e);}
+      if(!old||old.b.parentNode!==row){
+        old?.b.remove();const b=button('toggle',null,()=>toggle(row));b.dataset.flowOwned='';b.append(star());
+        row.insertBefore(b,row.querySelector(':scope>.flow-discussion-children'));rows.set(row,{e,b});rowState(b,e);
+      }
+      else{
+        for(let n=old.b.previousElementSibling;n;n=n.previousElementSibling){
+          if(!n.classList.contains('flow-discussion-children'))continue;
+          const focused=doc.activeElement===old.b;
+          row.insertBefore(old.b,n);
+          if(focused)old.b.focus({preventScroll:true});
+          break;
+        }
+        if(cbKey(old.e)!==cbKey(e)||old.e.floor!==e.floor){old.e=e;rowState(old.b,e);}
+      }
       if(!row.classList.contains('flow-cb-row'))row.classList.add('flow-cb-row');
       if(e.commentId===target&&(!destination||!row.closest('.flow-discussion-featured')))destination=row;
     }

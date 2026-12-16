@@ -1,8 +1,10 @@
 import {valueCalculatorDialog} from './value-calculator-dialog.mjs';
-export function appearanceValueCalculator(doc,{api,uploads,account,topLevel=true,preview=false,trusted=e=>e.isTrusted}){
+export function appearanceValueCalculator(doc,{EditorObserver=doc.defaultView.MutationObserver,api,uploads,account,topLevel=true,preview=false,trusted=e=>e.isTrusted}){
  const w=doc.defaultView,entries=new Map();let active=false,ui=null,raf=0,identity='';
  const visible=n=>n?.isConnected&&!n.closest('[hidden]')&&n.getClientRects().length>0;
+ function cancelRefresh(){if(raf)(w.cancelAnimationFrame?.bind(w)||w.clearTimeout.bind(w))(raf);raf=0;}
  function refresh(){
+  cancelRefresh();
   if(!active||!w.document||!doc.documentElement)return;
   const next=w.location.href+'|'+account();if(identity&&identity!==next){ui?.close();ui?.destroy();ui=null;}identity=next;
   const dm=/^\/notification\/?$/.test(w.location.pathname)&&/^#\/message\?/.test(w.location.hash)&&new URLSearchParams(w.location.hash.split('?')[1]).get('mode')==='talk'&&/^[1-9]\d*$/.test(account()||'');
@@ -20,7 +22,7 @@ export function appearanceValueCalculator(doc,{api,uploads,account,topLevel=true
   for(const [root,entry] of entries)if(!keep.has(root)){entry.button.remove();entries.delete(root);if(ui?.dialog.open)ui.close();}
  }
  const schedule=()=>{if(active&&!raf)raf=(w.requestAnimationFrame?.bind(w)||w.setTimeout.bind(w))(()=>{raf=0;refresh();});};
- const observer=new w.MutationObserver(rs=>{if(rs.some(r=>!r.target.closest?.('.vc-dialog,.flow-vc-entry,.CodeMirror-lines,.flow-ni-strip')))schedule();});
- function reset(){active=false;observer.disconnect();(w.cancelAnimationFrame?.bind(w)||w.clearTimeout.bind(w))(raf);raf=0;for(const e of entries.values())e.button.remove();entries.clear();ui?.destroy();ui=null;identity='';w.removeEventListener('popstate',schedule);w.removeEventListener('hashchange',schedule);}
+ const observer=new EditorObserver(rs=>{if(rs.some(r=>!r.target.closest?.('.vc-dialog,.flow-vc-entry,.CodeMirror-lines,.flow-ni-strip')))schedule();});
+ function reset(){active=false;observer.disconnect();cancelRefresh();for(const e of entries.values())e.button.remove();entries.clear();ui?.destroy();ui=null;identity='';w.removeEventListener('popstate',schedule);w.removeEventListener('hashchange',schedule);}
  return {sync(enabled){if(!enabled){if(active)reset();return;}if(!active){active=true;observer.observe(doc,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','style','class']});w.addEventListener('popstate',schedule);w.addEventListener('hashchange',schedule);}refresh();},reset};
 }

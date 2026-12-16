@@ -1,3 +1,4 @@
+import {terminalMeasureFilter,terminalPageObserver} from './terminal-measure.mjs';
 // Keep native search behavior; adapt only history deletion in MAIN.
 // Synchronize Vue historyList with _search_history_v2.
 
@@ -26,7 +27,19 @@ export function removeSearchHistoryRecord(storage,record){
   return {changed:true,records:next};
 }
 
-export function searchHistoryNative(win,{isUserEvent=event=>event.isTrusted}={}){
+// Inspect mutation node lists in place, including batches of text-only replacements.
+function containsSearchOverlay(nodes){
+  for(let i=0;i<nodes.length;i++){
+    const node=nodes[i];
+    if(node.nodeType===1&&(node.matches('.search-overlay')||node.querySelector('.search-overlay')))return true;
+  }
+  return false;
+}
+export function searchOverlayChanged(records,root,overlay){
+  return records.some(m=>m.target===root||m.target===overlay||overlay?.contains(m.target)||
+    (m.type==='childList'&&(containsSearchOverlay(m.addedNodes)||containsSearchOverlay(m.removedNodes))));
+}
+export function searchHistoryNative(win,{isUserEvent=event=>event.isTrusted,onChanges}={}){
   const d=win.document,root=d.documentElement;
   if(!root)return {destroy(){}};
   let overlay=null,vm=null,uid=null,notice=null,scheduled=false,destroyed=false,paused=false,available=false;
@@ -115,9 +128,12 @@ export function searchHistoryNative(win,{isUserEvent=event=>event.isTrusted}={})
     });
   }
   function schedule(){if(!scheduled&&!destroyed){scheduled=true;win.queueMicrotask(reconcile);}}
-  const observer=new win.MutationObserver(mutations=>{
-    if(mutations.some(m=>m.target===root||m.target===overlay||overlay?.contains(m.target)||
-      [...m.addedNodes,...m.removedNodes].some(n=>n.nodeType===1&&(n.matches?.('.search-overlay')||n.querySelector?.('.search-overlay')))))schedule();
+  const observer=terminalPageObserver(win,mutations=>{
+    const measuring=terminalMeasureFilter();
+    const relevant=mutations.filter(m=>!measuring(m));
+    if(!relevant.length)return;
+    if(searchOverlayChanged(relevant,root,overlay))schedule();
+    onChanges?.(relevant);
   });
   observer.observe(root,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['data-flow-style']});
   function storageChanged(event){

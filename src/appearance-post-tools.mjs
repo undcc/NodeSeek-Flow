@@ -2,6 +2,7 @@
 export function postTools(doc){
   const records=new Map(),win=doc.defaultView;let active=false;
   const changes=new win.MutationObserver(rs=>{for(const r of rs){const n=r.target.closest?.('.menu-item');if(n&&records.has(n))state(n);}});
+  const watch={attributes:true,attributeFilter:['class','style','aria-pressed']};
   function state(n){
     const color=n.style.color.replaceAll(' ','').toLowerCase();
     const selected=n.classList.contains('clicked')||n.getAttribute('aria-pressed')==='true'||['red','#f00','#ff0000','rgb(255,0,0)'].includes(color);
@@ -12,7 +13,9 @@ export function postTools(doc){
   function sync(){
     if(!doc.location.pathname.startsWith('/post-')){reset();return;}
     if(!active){active=true;doc.addEventListener('keydown',escape);}
-    for(const [n,r]of records)if(!n.isConnected)release(n,r);
+    let removed=false;
+    for(const [n,r]of records)if(!n.isConnected){release(n,r);removed=true;}
+    if(removed){changes.disconnect();for(const n of records.keys())changes.observe(n,watch);}
     for(const n of doc.querySelectorAll('.comment-menu .menu-item')){
       if(!records.has(n)){
         const label=(n.title||n.textContent.trim()).replace('（模拟）','');
@@ -23,10 +26,10 @@ export function postTools(doc){
         records.set(n,{attrs,key,clear});n.dataset.flowAction=label;n.setAttribute('aria-label',label);
         if(!n.matches('button,a,input')&&!n.hasAttribute('tabindex')){n.setAttribute('role','button');n.setAttribute('tabindex','0');n.addEventListener('keydown',key);}
         if(['引用','回复'].includes(label)&&n.querySelector('svg')){n.classList.add('flow-icon-action');n.dataset.flowTooltip=label;n.removeAttribute('title');for(const event of ['pointerleave','blur','pointerenter','focus'])n.addEventListener(event,clear);}
+        changes.observe(n,watch);
       }
       state(n);
     }
-    changes.disconnect();for(const n of records.keys())changes.observe(n,{attributes:true,attributeFilter:['class','style','aria-pressed']});
   }
   function reset(){changes.disconnect();doc.removeEventListener('keydown',escape);active=false;for(const [n,r]of records)release(n,r);}
   return {sync,reset};

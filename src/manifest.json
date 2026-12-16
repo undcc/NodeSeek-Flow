@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "NodeSeek Flow",
-  "version": "1.0.2",
+  "version": "1.0.4",
   "icons": {
     "16": "icon-16.png",
     "32": "icon-32.png",
@@ -11,6 +11,7 @@
   "description": "为 NodeSeek 打造清爽舒适的浏览体验。支持多种浅深配色、楼中楼、帖子预览、悬浮回复、丰富表情、私信增强、关键词屏蔽与高亮、用户标签和评论收藏，集成 NQ/TQ 报告一键导入、VPS 剩余价值计算器、帖子分享图片及热榜等功能。",
   "permissions": [
     "storage",
+    "unlimitedStorage",
     "contextMenus",
     "declarativeNetRequestWithHostAccess",
     "scripting"

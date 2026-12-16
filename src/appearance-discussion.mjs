@@ -12,7 +12,6 @@ const DISCUSSION_SERIAL_PAUSE=100;
 const DISCUSSION_VIEW_BATCH=32;
 export function appearanceDiscussion(doc,{afterChange=()=>{},storage=doc.defaultView.chrome?.storage?.local,interval=200,concurrency=3,serialPause=DISCUSSION_SERIAL_PAUSE,timeout=15000,autoTimeout=DISCUSSION_AUTO_TIMEOUT,queue:providedQueue}={}){
  let treeWindow=null,progressive=null,opening=null;
- const author=discussionAuthorFilter(doc,()=>revealThrough(Infinity));
  const win=doc.defaultView,queue=providedQueue||readingRequests(win,{interval,concurrency,timeout}),root=doc.documentElement;
  let disposed=false,prefs={...DISCUSSION_DEFAULTS},loaded=false,loading=false,list=null,bar=null,footer=null,heading=null,headingRow=null,loadingIndicator=null,progressIndicator=null,session=null,path='',account='',generation=0,initializing=false,task=null,rendered=false,paused=false,error='',appendFailed=false,attempted=false,next=0,totalBytes=0,requests=0,maxInFlight=0,elapsedMs=0,pagesReadyAt=null,guard=0,contextController=null;
  const records=new Map(),ids=new Map(),pages=new Map(),originals=[],shownPages=new Set(),views=[],owned=new Set(),pagers=new Map(),changes=[];let blockObserver=null;
@@ -23,6 +22,7 @@ export function appearanceDiscussion(doc,{afterChange=()=>{},storage=doc.default
  const own=n=>{n.dataset.flowOwned='';owned.add(n);return n;};
  // Remote copies arrive after the native one-time ANSI scan. Original rows remain native.
  const reports=appearanceNqPreview(doc,{rootSelector:'.comments [data-flow-discussion-remote]>.post-content,.comments .flow-discussion-context-body,.nsk-post>[data-flow-discussion-opening]>.post-content',observe:false,maxReports:100,batchSize:1});
+ const author=discussionAuthorFilter(doc,()=>revealThrough(Infinity),reports.refresh);
  function contentChanged(){if(doc.readyState!=='loading')reports.sync(!disposed&&!!list&&root.hasAttribute('data-flow-style'));afterChange();discussionLayoutState(list?.parentElement);}
  doc.addEventListener('DOMContentLoaded',contentChanged,{once:true});
  const editing=()=>!!doc.activeElement?.closest?.('#editor,.md-editor')||!!doc.querySelector('.flow-reply-dock');
@@ -32,7 +32,43 @@ export function appearanceDiscussion(doc,{afterChange=()=>{},storage=doc.default
  function scrollRestore(m){const row=m&&(m.node?.isConnected?m.node:doc.getElementById(String(m.floor)));if(row)win.scrollBy?.({top:row.getBoundingClientRect().top-m.top,behavior:'instant'});}
  function valid(token){if(disposed||token!==generation)throw new win.DOMException('已取消','AbortError');if(path!==win.location.pathname||account!==accountMarker())throw discussionError('页面或账号已变化，请刷新','pageChanged');}
  function menuPoint(row){const mount=node('div','comment-menu-mount');mount.dataset.flowNativeMount='';row.append(mount);}
- function stripPromotedBadge(row,r){for(const badge of row.querySelectorAll(':scope>.nsk-content-meta-info .floor-link-wrapper :is(.hot-badge,.pined-comment-badge)'))badge.remove();const floor=row.querySelector(':scope>.nsk-content-meta-info .floor-link');if(!floor)return;const stack=node('span','flow-discussion-floor'),tag=node('span','flow-discussion-origin-tag',r.data.pined?(r.data.hot?'已置顶 · 已列热门':'已置顶'):'已列热门');floor.before(stack);stack.append(floor,tag);}
+ function stripPromotedBadge(row,r){
+  for(const badge of row.querySelectorAll(':scope>.nsk-content-meta-info .floor-link-wrapper :is(.hot-badge,.pined-comment-badge)'))badge.remove();
+  const floor=row.querySelector(':scope>.nsk-content-meta-info .floor-link');if(!floor)return;
+  const {hot,pined}=r.firstPromotion||r.data;
+  const stack=node('span','flow-discussion-floor'),tag=node('span','flow-discussion-origin-tag',pined?(hot?'已置顶 · 已列热门':'已置顶'):'已列热门');
+  floor.before(stack);stack.append(floor,tag);
+ }
+ function mountFeatured(){
+  const flags=r=>r.firstPromotion||r.data;
+  const featured=[...records.values()].filter(r=>r.promoted||r.firstPromotion)
+   .sort((a,b)=>Number(!!flags(b).pined)-Number(!!flags(a).pined)||(a.firstPromotion?.order??records.size)-(b.firstPromotion?.order??records.size));
+  if(!featured.length)return featured;
+  const wrap=own(node('li','flow-discussion-featured')),title=node('div','flow-discussion-featured-title'),featuredList=node('ul','flow-discussion-featured-list');
+  const pinned=featured.some(r=>flags(r).pined),hot=featured.some(r=>flags(r).hot);
+  title.append(node('span','flow-discussion-featured-label',pinned?(hot?'置顶 · 热门':'置顶'):'热门'));
+  wrap.append(title,featuredList);list.append(wrap);
+  for(const r of featured){
+   if(r.firstPromotion)restoreBadge(r);
+   r.node.id='flow-featured-'+r.floor;featuredList.append(r.node);views.push({r,node:r.node,featured:true});
+  }
+  return featured;
+ }
+ function restoreBadge(r){
+  const wrapper=r.node.querySelector(':scope>.nsk-content-meta-info .floor-link-wrapper');
+  if(!wrapper)return;
+  // Imported rows drop SVG. Only draw a local badge for verified promotions.
+  const pin=r.firstPromotion.pined,cls=pin?'pined-comment-badge':'hot-badge';
+  if(wrapper.querySelector('.'+cls))return;
+  const badge=pin?doc.createElementNS('http://www.w3.org/2000/svg','svg'):node('span');
+  badge.setAttribute('class',cls);badge.setAttribute('aria-label',pin?'置顶':'热门');badge.setAttribute('role','img');
+  if(pin){
+   const path=doc.createElementNS(badge.namespaceURI,'path');
+   badge.setAttribute('viewBox','0 0 24 24');path.setAttribute('fill','currentColor');
+   path.setAttribute('d','m15 2 7 7-2 2-2-1-4 4v4l-2 2-3-5-6 6-1-1 6-6-5-3 2-2h4l4-4-1-2Z');badge.append(path);
+  }
+  wrapper.querySelector('.floor-link')?.before(own(badge));
+ }
  function record(data,row,source,original=false){
   if(!discussionData(data)||!data.floorIndex)return null;
   const old=records.get(data.floorIndex);if(old){if(old.data.commentId!==data.commentId||old.data.poster.uid!==data.poster.uid)throw Error('评论身份冲突');
@@ -48,13 +84,13 @@ export function appearanceDiscussion(doc,{afterChange=()=>{},storage=doc.default
   for(const {node:n}of originals)n.remove();for(const r of records.values()){r.node.remove();r.contextRow=null;}for(const n of owned)n.remove();owned.clear();views.length=0;
   list?.classList.remove('flow-discussion-list');for(const [n,hidden]of pagers)n.hidden=hidden;pagers.clear();rendered=false;
  }
- async function mountMenus(){await bridge('mount',{key:session.key});contentChanged();}
+ async function mountMenus(openingMenu){await bridge('mount',{key:session.key,opening:openingMenu});contentChanged();}
  function mountOpening(){
   if(!opening||session?.page===1||!prefs.enabled)return;
   const host=doc.querySelector('.nsk-post');if(!host||host.querySelector(':scope>.content-item'))return;
   // Later native pages omit the opening post. Reuse the already validated first-page read.
   const row=own(discussionClone(doc,opening.row,opening.source));row.dataset.flowDiscussionOpening='';
-  const floor=row.querySelector('.floor-link');if(floor)floor.href=opening.source+'#0';host.append(row);
+  const floor=row.querySelector('.floor-link');if(floor)floor.href=opening.source+'#0';host.append(row);return opening.menu;
  }
  function ordinary(){progressive=null;if(!session||!list)return;const m=mark();cleanView();for(const {node:n,anchor,id}of originals){n.id=id;anchor.after(n);}const visible=new Set(originals.map(x=>x.node.dataset.commentId));for(const p of [...shownPages].sort((a,b)=>a-b))for(const f of pages.get(p)||[]){const r=records.get(f);if(!r||visible.has(String(r.data.commentId)))continue;visible.add(String(r.data.commentId));list.append(r.node);}busy(false);contentChanged();bridge('prune').catch(()=>{});ordinaryContexts();scrollRestore(m);syncAuthor();}
  function simplify(row,r,graph){const body=row.querySelector(':scope>.post-content'),parent=graph.parents.get(r.floor);if(!body)return;r.contextRow=null;
@@ -107,15 +143,12 @@ export function appearanceDiscussion(doc,{afterChange=()=>{},storage=doc.default
     const anchor=mark();author.restoreRows();
     if(!p.ready){
      cleanView();list.classList.add('flow-discussion-list');p.nodes=new Map();p.children=new Map();
-     const featured=[...records.values()].filter(r=>r.promoted).sort((a,b)=>Number(b.data.pined)-Number(a.data.pined));
-     if(featured.length){const wrap=own(node('li','flow-discussion-featured')),title=node('div','flow-discussion-featured-title'),featuredList=node('ul','flow-discussion-featured-list');title.append(node('span','flow-discussion-featured-label',featured.some(r=>r.data.pined)?(featured.some(r=>r.data.hot)?'置顶 · 热门':'置顶'):'热门'));wrap.append(title,featuredList);list.append(wrap);
-      for(const r of featured){r.node.id='flow-featured-'+r.floor;featuredList.append(r.node);views.push({r,node:r.node,featured:true});simplify(r.node,r,graph);context(r.node,r,graph);}
-     }
+     for(const r of mountFeatured()){simplify(r.node,r,graph);context(r.node,r,graph);}
      for(const pager of doc.querySelectorAll('.comment-container .nsk-pager')){const n=pager.closest('.flow-replies-pager')||pager;pagers.set(n,n.hidden);n.hidden=true;}
     }
     for(const floor of order){
      const r=records.get(floor),parent=selected.has(graph.parents.get(floor))?graph.parents.get(floor):null;let row=p.nodes.get(floor);
-     if(!row){row=r.promoted?own(discussionClone(doc,r.node,r.source)):r.node;row.id=String(floor);row.dataset.flowFloor=String(floor);if(r.promoted){row.dataset.flowDiscussionRemote='';stripPromotedBadge(row,r);menuPoint(row);}p.nodes.set(floor,row);views.push({r,node:row,featured:false});simplify(row,r,graph);}
+     if(!row){row=r.promoted?own(discussionClone(doc,r.node,r.source,r.data.markdown)):r.node;row.id=String(floor);row.dataset.flowFloor=String(floor);if(r.promoted){row.dataset.flowDiscussionRemote='';stripPromotedBadge(row,r);menuPoint(row);}p.nodes.set(floor,row);views.push({r,node:row,featured:false});simplify(row,r,graph);}
      let container=list;if(parent!==null){container=p.children.get(parent);if(!container){container=own(node('ul','flow-discussion-children'));p.nodes.get(parent).append(container);p.children.set(parent,container);}if(levels.has(parent))container.style.setProperty('--flow-discussion-nested-levels',String(Math.max(1,levels.get(parent)-1)));}
      const following=[...container.children].find(n=>n!==row&&n.matches('li.content-item')&&Number(n.dataset.flowFloor)>floor)||null;
      if(row.parentElement!==container||row.nextElementSibling!==following)container.insertBefore(row,following);
@@ -131,14 +164,11 @@ export function appearanceDiscussion(doc,{afterChange=()=>{},storage=doc.default
   try{await p.work;}finally{p.work=null;}
  }
  async function render(){
-  if(!session||task?.controller.signal.aborted||editing())throw Error('回复框正在使用，稍后可继续整理');const m=mark();cleanView();mountOpening();const graph=discussionRelations([...records.values()]);list.classList.add('flow-discussion-list');
-  const featured=[...records.values()].filter(r=>r.promoted).sort((a,b)=>Number(b.data.pined)-Number(a.data.pined));let featuredList;
-  if(featured.length){const wrap=own(node('li','flow-discussion-featured')),title=node('div','flow-discussion-featured-title');title.append(node('span','flow-discussion-featured-label',featured.some(r=>r.data.pined)?(featured.some(r=>r.data.hot)?'置顶 · 热门':'置顶'):'热门'));featuredList=node('ul','flow-discussion-featured-list');wrap.append(title,featuredList);list.append(wrap);}
+  if(!session||task?.controller.signal.aborted||editing())throw Error('回复框正在使用，稍后可继续整理');const m=mark();cleanView();const openingMenu=mountOpening(),graph=discussionRelations([...records.values()]);list.classList.add('flow-discussion-list');
   const canonical=new Map(),children=new Map(),order=[],levels=new Map(),stack=graph.roots.map(floor=>[floor,floor,0]).reverse();
   while(stack.length){const [floor,root,depth]=stack.pop();order.push(floor);levels.set(root,Math.max(levels.get(root)||0,depth));const kids=graph.children.get(floor);if(kids)for(let i=kids.length-1;i>=0;i--)stack.push([kids[i],root,depth+1]);}
-  for(const r of featured){
-   r.node.id='flow-featured-'+r.floor;featuredList.append(r.node);views.push({r,node:r.node,featured:true});
-   const row=discussionClone(doc,r.node,r.source);row.id=String(r.floor);row.dataset.flowFloor=String(r.floor);row.dataset.flowDiscussionRemote='';stripPromotedBadge(row,r);menuPoint(row);canonical.set(r.floor,own(row));
+  for(const r of mountFeatured()){
+   const row=discussionClone(doc,r.node,r.source,r.data.markdown);row.id=String(r.floor);row.dataset.flowFloor=String(r.floor);row.dataset.flowDiscussionRemote='';stripPromotedBadge(row,r);menuPoint(row);canonical.set(r.floor,own(row));
    simplify(r.node,r,graph);context(r.node,r,graph);
   }
   let count=0;
@@ -155,7 +185,7 @@ export function appearanceDiscussion(doc,{afterChange=()=>{},storage=doc.default
   const batched=session.pages>DISCUSSION_MEDIUM_MAX&&tree.total>DISCUSSION_VIEW_BATCH;
   const target=hashFloor();tree.attach(batched&&!author.isEnabled()?Math.max(DISCUSSION_VIEW_BATCH,tree.positions.get(target)||0):Infinity);
   for(const p of doc.querySelectorAll('.comment-container .nsk-pager')){const n=p.closest('.flow-replies-pager')||p;pagers.set(n,n.hidden);n.hidden=true;}
-  await mountMenus();if(treeWindow!==tree)return;rendered=true;busy(false);scrollRestore(m);if(target)jump(target);surface();
+  await mountMenus(openingMenu);if(treeWindow!==tree)return;rendered=true;busy(false);scrollRestore(m);if(target)jump(target);surface();
   if(tree.count<tree.total&&win.IntersectionObserver){
    tree.observer=new win.IntersectionObserver(entries=>{if(treeWindow===tree&&entries.some(e=>e.isIntersecting))moreTree();},{rootMargin:'400px 0px'});
    tree.observer.observe(footer);
@@ -175,7 +205,11 @@ export function appearanceDiscussion(doc,{afterChange=()=>{},storage=doc.default
  function moreTree(){if(!editing()&&treeWindow)revealThrough(treeWindow.count+DISCUSSION_VIEW_BATCH);}
  function jump(floor){const limit=treeWindow?.positions.get(floor);if(limit)revealThrough(limit);const n=doc.getElementById(String(floor));if(!n||!list?.contains(n))return false;for(const b of n.classList.contains('blocked-comment')?[]:n.querySelectorAll(':scope>.flow-content-toggle[aria-expanded="false"]'))b.click();n.scrollIntoView?.({block:'start',behavior:'instant'});return true;}
  function syncAuthor(){if(list && root.hasAttribute('data-flow-style'))author.sync(list,headingRow,!!(rendered&&session&&!session.partial&&(!progressive||progressive.through===session.pages&&!progressive.dirty)),path+'|'+account);}
- function surface(){if(!bar)return;syncAuthor();const focused=doc.activeElement?.dataset?.flowDiscussionAction,appending=task?.kind==='append'||!!(progressive?.ready&&task?.kind==='auto');bar.replaceChildren();bar.hidden=true;if(!appending){footer.replaceChildren();footer.hidden=true;}if(heading){heading.hidden=!rendered;heading.textContent='· '+(progressive?.ready?new Set(views.map(v=>v.r.floor)).size:records.size);}
+ function surface(){if(!bar)return;syncAuthor();const focused=doc.activeElement?.dataset?.flowDiscussionAction,appending=task?.kind==='append'||!!(progressive?.ready&&task?.kind==='auto');bar.replaceChildren();bar.hidden=true;if(!appending){footer.replaceChildren();footer.hidden=true;}if(heading){
+   const text='· '+(progressive?.ready?new Set(views.map(v=>v.r.floor)).size:records.size);
+   if(heading.hidden===rendered)heading.hidden=!rendered;
+   if(heading.textContent!==text)heading.textContent=text;
+  }
   if(progressIndicator){progressIndicator.hidden=task?.kind!=='manual'||!session;progressIndicator.max=session?.pages||1;progressIndicator.value=pages.size;progressIndicator.setAttribute('aria-label',`已读取${pages.size}页，共${session?.pages||0}页`);}
   if(task?.kind==='manual'){
    bar.hidden=false;
@@ -207,8 +241,12 @@ export function appearanceDiscussion(doc,{afterChange=()=>{},storage=doc.default
  async function readPage(page,token,signal,options={}){valid(token);const url=route().origin+'/post-'+session.postId+'-'+page;requests++;maxInFlight=Math.max(maxInFlight,queue.inspect().active+1);const text=await queue.read(url,{signal,perLane:true,...options});valid(token);if(signal.aborted)throw new win.DOMException('已取消','AbortError');const parsed=discussionPage(doc,text,url,session);
   if(totalBytes+text.length*2>26214400)throw Error('已达到本页内存保护上限');
   const rows=new Map(parsed.rows.map(n=>[n.dataset.commentId,n]));await bridge('register',{key:session.key,records:parsed.comments});valid(token);if(signal.aborted)throw new win.DOMException('已取消','AbortError');
-  for(const data of parsed.comments)record(data,discussionClone(doc,rows.get(String(data.commentId)),url),url+'#'+data.floorIndex);
-  if(page===1&&session.page!==1)opening=parsed.opening?{row:discussionClone(doc,parsed.opening,url),source:url}:null;
+  for(const [order,data] of parsed.comments.entries()){
+   const r=record(data,discussionClone(doc,rows.get(String(data.commentId)),url),url+'#'+data.floorIndex);
+   // A regular copy can arrive first. Keep first-page placement separate from native pagination.
+   if(page===1&&(data.pined||data.hot))r.firstPromotion={pined:!!data.pined,hot:!!data.hot,order};
+  }
+  if(page===1&&session.page!==1)opening=parsed.opening?{row:discussionClone(doc,parsed.opening,url),source:url,menu:parsed.openingMenu}:null;
   if(!pages.has(page))totalBytes+=text.length*2;pages.set(page,[...new Set(parsed.comments.map(c=>c.floorIndex))]);session.pages=Math.max(session.pages,parsed.pages);surface();if(progressive?.ready&&session.pages<=DISCUSSION_AUTO_PAGES)await mergeProgressive();
  }
  function cancel(){generation++;contextController?.abort();contextController=null;task?.controller.abort();task=null;win.clearTimeout(guard);guard=0;busy(false);}

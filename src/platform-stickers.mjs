@@ -1,13 +1,14 @@
+import {customStickerImage} from './custom-stickers-codec.mjs';
 import {PLATFORM_STICKERS} from './platform-stickers-data.mjs';
 import {createCodec} from './platform-stickers-codec.mjs';
 
-export const platformCodec=createCodec(PLATFORM_STICKERS);
+export const platformCodec=createCodec(PLATFORM_STICKERS,{resolveImage:customStickerImage});
 
 // Plain private messages remain plain except for explicitly recognized stickers.
 export function platformPlainMarkdown(value){
  const parts=platformCodec.segments(value);
- if(!parts.some(p=>p.item&&!p.legacy))return null;
- return parts.map(p=>p.item&&!p.legacy?platformCodec.encode(p.raw).markdown:
+ if(!parts.some(p=>p.item&&(!p.legacy||p.item.custom)))return null;
+ return parts.map(p=>p.item&&(!p.legacy||p.item.custom)?platformCodec.encode(p.raw).markdown:
   (p.text??p.raw).replace(/([\\`*_{}\[\]()#+.!<>|~-])/g,'\\$1')).join('');
 }
 
@@ -22,7 +23,7 @@ export function platformStickerRequest(input,init,origin){
  const pm=url.pathname==='/api/notification/message/send';
  if(!mode&&!pm||mode&&body.mode!==mode[1]||pm&&(typeof body.markdown!=='boolean'||!Number.isSafeInteger(body.receiverUid)))return init;
  const content=pm&&!body.markdown?platformPlainMarkdown(body.content):platformCodec.encode(body.content).markdown;
- if(content===null||content===body.content)return init;
+ if(content===null||content===body.content&&!(pm&&!body.markdown&&platformCodec.segments(content).some(p=>p.item?.custom)))return init;
  return {...init,body:JSON.stringify({...body,content,...(pm?{markdown:true}:{})})};
 }
 
@@ -35,6 +36,7 @@ export function platformStickerImage(d,item){
 export function decoratePlatformImages(root){
  let changed=false;
  for(const img of root.querySelectorAll('img[src]')){
+  if(customStickerImage(img.getAttribute('src'))&&!img.classList.contains('flow-custom-emoji')){img.classList.add('flow-custom-emoji');changed=true;}
   if(platformCodec.byUrl.has(img.getAttribute('src'))&&!img.classList.contains('flow-platform-emoji')){img.classList.add('flow-platform-emoji');changed=true;}
  }
  return changed;

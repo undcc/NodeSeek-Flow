@@ -1,5 +1,5 @@
 // UI in the isolated world; NQ and the native editor retain their own business logic.
-export function appearanceNq(doc,{api,account,access=null,visible=n=>!!n?.getClientRects().length&&!n.closest('[hidden]'),uuid=()=>crypto.randomUUID(),editorPage=()=>/^\/(?:new-discussion|post-\d+-\d+|notification)\/?$/.test(doc.defaultView.location.pathname)}){
+export function appearanceNq(doc,{EditorObserver=doc.defaultView.MutationObserver,api,account,access=null,visible=n=>!!n?.getClientRects().length&&!n.closest('[hidden]'),uuid=()=>crypto.randomUUID(),editorPage=()=>/^\/(?:new-discussion|post-\d+-\d+|notification)\/?$/.test(doc.defaultView.location.pathname)}){
  const w=doc.defaultView,mounts=new Map();let enabled=false,observer=null,frame=0,context='',target=null,dialog=null,range=null,pending=null,timer=null,imported=null;
  const el=(tag,cls,text)=>{const n=doc.createElement(tag);n.className=cls;if(text!==undefined)n.textContent=text;return n;};
  let authorizing=null;
@@ -90,6 +90,7 @@ export function appearanceNq(doc,{api,account,access=null,visible=n=>!!n?.getCli
   if(keep){const modes=a.root.querySelector('.tab-select');if(modes)modes.after(a.status);else a.root.append(a.status);}else a.status.remove();mounts.delete(a.root);
  }
  function reconcile(){
+  if(frame){w.cancelAnimationFrame(frame);frame=0;}
   if(!enabled||w.document!==doc)return;if(context!==contextNow()){reset();context=contextNow();}
   if(imported&&!imported.root.isConnected){imported.status.remove();imported=null;}
   const found=new Map(),loc=w.location,dm=/^\/notification\/?$/.test(loc.pathname)&&/^#\/message\?/.test(loc.hash)&&new URLSearchParams(loc.hash.split('?')[1]).get('mode')==='talk';
@@ -116,7 +117,7 @@ export function appearanceNq(doc,{api,account,access=null,visible=n=>!!n?.getCli
   const active=!!value&&editorPage();
   if(active===enabled){if(active)reconcile();return;}enabled=active;
   if(!active){reset();for(const a of [...mounts.values()])unmount(a);observer?.disconnect();observer=null;if(frame)w.cancelAnimationFrame(frame);frame=0;w.removeEventListener('popstate',schedule);w.removeEventListener('hashchange',schedule);return;}
-  context=contextNow();observer=new w.MutationObserver(records=>{if(records.some(r=>!r.target.closest?.('.flow-nq-dialog,.flow-nq-inline-status,.flow-nq-trigger,.CodeMirror,.flow-nq-terminal')))schedule();});observer.observe(doc,{subtree:true,childList:true,attributes:true,attributeFilter:['class','style','hidden','href']});w.addEventListener('popstate',schedule);w.addEventListener('hashchange',schedule);reconcile();
+  context=contextNow();observer=new EditorObserver(records=>{if(records.some(r=>!r.target.closest?.('.flow-nq-dialog,.flow-nq-inline-status,.flow-nq-trigger,.CodeMirror,.flow-nq-terminal')))schedule();});observer.observe(doc,{subtree:true,childList:true,attributes:true,attributeFilter:['class','style','hidden','href']});w.addEventListener('popstate',schedule);w.addEventListener('hashchange',schedule);reconcile();
  }
  w.addEventListener('pagehide',()=>sync(false),{once:true});return {sync,message};
 }

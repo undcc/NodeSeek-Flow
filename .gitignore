@@ -2,7 +2,7 @@ node_modules/
 dist/
 dist-firefox/
 dist-userscript/
-dist-greasyfork/
+dist-userscript-github/
 .DS_Store
 .env
 .env.*

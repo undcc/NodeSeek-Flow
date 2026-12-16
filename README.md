@@ -5,7 +5,7 @@
 <p align="center">为 NodeSeek 打造清爽舒适的浏览体验。支持多种浅深配色、楼中楼、帖子预览、悬浮回复、丰富表情、私信增强、关键词屏蔽与高亮、用户标签和评论收藏，集成 NQ/TQ 报告一键导入、VPS 剩余价值计算器、帖子分享图片及热榜等功能。</p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.0.2-2563eb?style=flat-square" alt="源码版本 1.0.2">
+  <img src="https://img.shields.io/badge/version-1.0.4-2563eb?style=flat-square" alt="源码版本 1.0.4">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-16a34a?style=flat-square" alt="MIT License"></a>
 </p>
 
@@ -42,13 +42,13 @@
 | --- | --- |
 | 页面外观 | 多种浅色、深色配色，阅读字号、标准与紧凑排版 |
 | 阅读 | 帖子预览、评论中的帖子链接预览、楼中楼、只看楼主、长回复折叠、悬浮回复、最近查看、本地今日/昨日浏览时长 |
-| 回复与编辑 | 常用语、多平台表情、内容/预览/对照、`Ctrl+Enter` 快捷提交 |
+| 回复与编辑 | 常用语、多平台表情、自定义静态和 GIF 表情、内容/预览/对照、`Ctrl+Enter` 快捷提交 |
 | 图片 | 选择、粘贴或拖放图片上传，帖子分享图片 |
-| 私信 | 联系人搜索、置顶、备注、历史私信找回 |
+| 私信 | 联系人搜索、置顶、备注、私信本地归档、正文搜索、私信导入与导出 |
 | 内容整理 | 用户标签、关键词屏蔽与高亮、搜索结果关键词高亮及颜色设置、帖子屏蔽、评论收藏、搜索历史 |
 | 实用工具 | NQ/TQ 报告导入与预览、VPS 剩余价值计算和图片卡片 |
 | 站内信息 | 签到状态、热榜、早期标题、用户资料卡和管理记录查询 |
-| 数据管理 | 设置和个人数据备份、恢复，版本更新记录 |
+| 数据管理 | 设置和个人数据备份与恢复，包含私信记录和自定义表情列表，版本更新记录 |
 | 链接 | 外链直达、已识别 AFF 参数清理与单次保留 |
 
 Mac 上的快捷提交使用 **Control + Enter**。提交仍受原站校验和确认流程约束。
@@ -70,6 +70,12 @@ Mac 上的快捷提交使用 **Control + Enter**。提交仍受原站校验和�
 **NQ 报告插入已有正文时需要注意什么？**
 
 先把光标放在独立的空行，再导入报告，避免代码围栏与原有文字相连。
+
+**如何搜索和找回私信？**
+
+打开对话后，Flow 会按账号将已加载的消息保存在当前浏览器。你可以在私信列表搜索已保存的正文，点击结果查看上下文。换设备或清理数据前，请先导出私信或完整备份。备份包含私信正文，请妥善保管。
+
+要找回原列表外的历史会话，建议搭配 [NodeSeek Flow - 历史私信找回](https://github.com/undcc/NodeSeek-DM-Recovery)。在独立脚本中下载找回文件，再到 Flow 的私信列表点击「导入」。可找回的内容取决于原站实际返回的记录。
 
 **如何迁移数据？**
 
@@ -118,7 +124,7 @@ npm run check:userscript
 
 ### GitHub 压缩用户脚本构建
 
-此目标使用固定版本的 esbuild 压缩用户脚本，页面注入脚本各自独立构建。设置和后台入口独立缓存，首次使用时编译；资源以 gzip 压缩后由 Tampermonkey 缓存，启动过渡层绘制后在本地解压并校验 SHA-256。首次安装需要联网，日常刷新不联网获取业务代码。
+此目标使用固定版本的 esbuild 压缩用户脚本，页面注入脚本各自独立构建。页面内容、设置和后台模块分别缓存，按需加载；资源以 gzip 压缩后由 Tampermonkey 缓存，启动过渡层绘制后在本地解压并校验 SHA-256。首次安装需要联网，日常刷新不联网获取业务代码。
 
 ```sh
 npm run build:firefox
@@ -130,22 +136,7 @@ npm run check:userscript:github -- --dir dist-userscript-github
 
 发布时先添加 `assets/` 中带内容哈希的资源并核对下载及 SHA-256，保留旧资源；再更新 `.user.js`，最后更新 `.meta.js`，不能提前公布新版本号。`resources.json` 是本地校验回执，不属于分发文件；构建不会上传或发布。隔离测试可显式使用 `--local --resources <测试资源目录>`，此时不写正式更新地址。需要排查压缩代码时，可用 `--private-maps <独立新目录>` 保存源码映射；该目录必须位于输出目录之外，不随脚本或资源分发。
 
-### Greasy Fork 构建
-
-此目标保留相同功能，通过 `@resource` 缓存锁定版本和 SHA-256 校验的 xterm、re2js，以及样式与表情数据。终端和正则库在启动过渡层获得绘制机会后初始化，已安装的资源可离线使用。普通自包含用户脚本构建保持独立。
-
-先设置 `RESOURCE_BASE_URL` 为已确定的 HTTPS 静态资源目录，再执行：
-
-```sh
-npm run build:firefox
-npm run build:greasyfork -- --input dist-firefox --out dist-greasyfork --resources "$RESOURCE_BASE_URL"
-```
-
-输出目录必须不存在。将 `assets/` 中的文件原样放到指定目录，保留带内容哈希的文件名，再核对 `resources.json` 中的地址和 SHA-256。确认所有资源可下载后，才能分发 `.user.js`。构建不会上传文件或发布脚本。
-
-Tampermonkey 在安装或更新时获取依赖并缓存；首次安装需联网，依赖下载可能延迟脚本启动。更换资源内容时须重新构建并更新脚本，不要覆盖旧资源文件。
-
-GitHub Actions 在 Node.js 22 上分别构建并检查 Chrome、Firefox、自包含用户脚本、GitHub 压缩用户脚本及兼容 Greasy Fork 构建。CI 不发布产物；Greasy Fork 检查使用测试资源地址，不能作为安装链接。
+GitHub Actions 使用 Node.js 22 分别构建并检查 Chrome 扩展、Firefox 扩展、自包含用户脚本和 GitHub 压缩用户脚本。检查通过后不会自动发布。
 
 ### 目录
 

@@ -12,7 +12,8 @@ html[data-flow-style] .flow-cb-remove{position:relative;place-items:center;width
 html[data-flow-style] .flow-cb-remove svg{width:16px;height:16px;fill:currentColor;stroke:currentColor;stroke-linejoin:round}
 @media (hover:hover) and (pointer:fine) and (min-width:601px){
  html[data-flow-style] .flow-cb-toggle{opacity:0;pointer-events:none}
- html[data-flow-style] li.content-item:hover:not(:has(li.content-item:hover))>.flow-cb-toggle,html[data-flow-style] .flow-cb-toggle:is([aria-pressed=true],:focus-visible){opacity:1;pointer-events:auto}
+ /* Check only the sibling reply list so terminal updates cannot invalidate the row's hover test. */
+ html[data-flow-style] li.content-item:hover>.flow-cb-toggle:not(:has(~.flow-discussion-children>li.content-item:hover)),html[data-flow-style] .flow-cb-toggle:is([aria-pressed=true],:focus-visible){opacity:1;pointer-events:auto}
 }
 html[data-flow-style] .flow-cb-tabs{display:inline-flex;flex:none;align-items:center;background:var(--flow-soft);gap:2px;border-radius:8px;padding:4px;margin:14px 0 4px}
 html[data-flow-style] .flow-cb-tab{font:500 var(--flow-type-13)/1.5 var(--flow-font-sans,sans-serif);border:0;box-shadow:none;border-radius:5px;background:transparent;color:var(--flow-muted);padding:4px 12px;cursor:pointer}

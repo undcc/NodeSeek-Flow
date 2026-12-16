@@ -1,5 +1,5 @@
 // Shared pure shortcode codec. No storage, requests, or editor mutations.
-export function createCodec(groups) {
+export function createCodec(groups,{resolveImage=()=>null}={}) {
     const byCode=new Map(),byUrl=new Map();
     // Native pages remove ordinary image shadows for this exact URL fragment.
     const sentUrl=url=>/^https:\/\/[^#]+$/.test(url)?url+'#noshadow':url;
@@ -58,7 +58,7 @@ export function createCodec(groups) {
           if(end>=0){end+=ticks.length;plain+=text.slice(i,end);i=end;continue;}
         }
         const link=readLink(text,i);
-        if(link){const item=link.image&&byUrl.get(link.url);if(item){flush();parts.push({item,raw:link.raw,legacy:true});}else plain+=link.raw;i+=link.raw.length;continue;}
+        if(link){const item=link.image&&(byUrl.get(link.url)||resolveImage(link.url));if(item){flush();parts.push({item,raw:link.raw,legacy:true});}else plain+=link.raw;i+=link.raw.length;continue;}
         const code=/^\[(?:tb|wb|hs|bl|pop):[^\]\n]+\]/.exec(text.slice(i));
         if(code&&byCode.has(code[0])&&!references.has(code[0].toLowerCase())){flush();parts.push({item:byCode.get(code[0]),raw:code[0],legacy:false});i+=code[0].length;continue;}
         plain+=text[i++];
@@ -70,6 +70,6 @@ export function createCodec(groups) {
       if(!part.item.url||!/^https:\/\//.test(part.item.url)){unresolved.push(part.item.shortcode);return part.raw;}
       return '!['+part.item.name.replace(/[\\\[\]]/g,'\\$&')+']('+sentUrl(part.item.url)+')';
     }).join('');return {markdown,unresolved};}
-    function decode(value){return segments(value).map(part=>part.item&&part.legacy?part.item.shortcode:(part.text??part.raw)).join('');}
+    function decode(value){return segments(value).map(part=>part.item&&part.legacy&&!part.item.custom?part.item.shortcode:(part.text??part.raw)).join('');}
     return {segments,encode,decode,byCode,byUrl};
   }

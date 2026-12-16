@@ -31,7 +31,8 @@
        const binary=atob(m.bytes),bytes=new Uint8Array(binary.length);
        for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);if(!bytes.length||bytes.length>8388608)return;
        // Page-owned files remain visible to page upload handlers.
-       const transfer=new DataTransfer();transfer.items.add(new File([bytes],'VPS剩余价值.png',{type:'image/png'}));
+       const mime=m.mime||'image/png';if(!['image/png','image/gif'].includes(mime))return;
+       const transfer=new DataTransfer();transfer.items.add(new File([bytes],mime==='image/gif'?'image.gif':m.mime?'image.png':'VPS剩余价值.png',{type:mime}));
        const event=new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:transfer});
        event.preventDefault();guard.dispatched=true;node.dispatchEvent(event);e.preventDefault();
      }catch{}

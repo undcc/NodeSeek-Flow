@@ -6,6 +6,8 @@ The build bundles these dependencies:
 | --- | --- | --- |
 | re2js | 2.10.0 | [MIT](licenses/re2js.txt) |
 | @xterm/xterm | 5.5.0 | [MIT](licenses/xterm.txt) |
+| gifenc | 1.0.3 | [MIT](licenses/gifenc.txt) |
+| omggif | 1.0.10 | [MIT](licenses/omggif.txt) |
 
 These notices cover the bundled libraries. Remote site resources and platform images are not relicensed by this repository's source-code license.
 

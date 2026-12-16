@@ -1,3 +1,4 @@
+import {terminalMeasureFilter} from './terminal-measure.mjs';
 import {discussionRoute,discussionRefs} from './discussion-core.mjs';
 import {levelUserId} from './appearance-user-levels.mjs';
 
@@ -10,7 +11,7 @@ export function discussionLayoutState(container){
   container.classList.toggle('flow-discussion-has-author',!!container.querySelector(':scope>.flow-discussion-heading-tools>.flow-author-tools'));
 }
 
-export function discussionAuthorFilter(doc,beforeEnable=()=>{}) {
+export function discussionAuthorFilter(doc,beforeEnable=()=>{},afterChange=()=>{}) {
   const win=doc.defaultView;
   let list=null, host=null, identity=null, scope='', enabled=false, applied=false, complete=false;
   const moved=[];
@@ -98,9 +99,14 @@ export function discussionAuthorFilter(doc,beforeEnable=()=>{}) {
     observer.takeRecords();
   }
   function set(value) {
+    const changed=enabled!==value;
     if(value&&!enabled)beforeEnable();
     enabled=value;toggle.setAttribute('aria-pressed',String(value));
-    if(value)project();else {restoreRows();status.hidden=true;}
+    if(value){
+      project();
+      if(list)observer.observe(list,{childList:true,subtree:true,attributes:true,attributeFilter:['class'],attributeOldValue:true});
+    }else {observer.disconnect();restoreRows();status.hidden=true;}
+    if(changed)afterChange();
   }
   toggle.addEventListener('click',()=>set(!enabled));
   back.addEventListener('click',()=>{set(false);toggle.focus({preventScroll:true});});
@@ -117,13 +123,19 @@ export function discussionAuthorFilter(doc,beforeEnable=()=>{}) {
     const focus=target.querySelector(':scope>.nsk-content-meta-info .floor-link');
     focus?.focus({preventScroll:true});
   }
+  function containsRow(nodes){
+    for(const n of nodes)if(n.nodeType===1&&(n.matches('li.content-item,.flow-discussion-featured')||n.querySelector('li.content-item')))return true;
+    return false;
+  }
   const observer=new win.MutationObserver(events=>{
-    if(enabled && events.some(e=>e.type==='attributes'
+    if(!enabled)return;
+    const measuring=terminalMeasureFilter();
+    if(events.some(e=>!measuring(e)&&(e.type==='attributes'
       ? e.target.matches('li.content-item') && /(?:^|\s)blocked-comment(?:\s|$)/.test(e.oldValue||'')!==e.target.classList.contains('blocked-comment')
-      : [...e.addedNodes,...e.removedNodes].some(n=>n.nodeType===1 && (n.matches('li.content-item,.flow-discussion-featured')||n.querySelector('li.content-item')))))project();
+      : containsRow(e.addedNodes)||containsRow(e.removedNodes))))project();
   });
   function reset(){
-    observer.disconnect();set(false);list?.removeEventListener('click',follow,true);tools.remove();status.remove();host?.remove();discussionLayoutState(list?.parentElement);host=null;list=null;scope='';identity=null;
+    set(false);list?.removeEventListener('click',follow,true);tools.remove();status.remove();host?.remove();discussionLayoutState(list?.parentElement);host=null;list=null;scope='';identity=null;
   }
   function sync(target, heading, full, key) {
     if(target!==list || key!==scope){reset();list=target;scope=key;}
@@ -136,7 +148,6 @@ export function discussionAuthorFilter(doc,beforeEnable=()=>{}) {
     discussionLayoutState(list.parentElement);
     if(status.parentNode!==list.parentNode)list.before(status);
     list.addEventListener('click',follow,true);
-    observer.observe(list,{childList:true,subtree:true,attributes:true,attributeFilter:['class'],attributeOldValue:true});
     const changed=complete!==full;complete=full;
     if(enabled && (!applied||changed))project();
   }

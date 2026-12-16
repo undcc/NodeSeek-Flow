@@ -54,7 +54,7 @@ html[data-flow-style][data-flow-page="login"] #login-panel :is(button,a):focus-v
 html[data-flow-style][data-flow-page="login"] #login-panel fieldset>div:not(.login-btn-group){max-width:100%;overflow-x:auto}
 /* Collapse the narrow-screen rail to fit native verification widgets. */
 @media(max-width:700px){
- html[data-flow-style][data-flow-page="login"] #nsk-body:has(.flow-category-rail){grid-template-columns:minmax(0,1fr)}
+ html[data-flow-style][data-flow-page="login"] #nsk-body.flow-has-category-rail{grid-template-columns:minmax(0,1fr)}
  html[data-flow-style][data-flow-page="login"] .flow-category-rail{grid-column:1/-1;position:static;width:100%}
  html[data-flow-style][data-flow-page="login"] .flow-category-rail .flow-categories ul{display:flex;flex-wrap:wrap}
  html[data-flow-style][data-flow-page="login"] .flow-category-rail .flow-categories li{width:auto}

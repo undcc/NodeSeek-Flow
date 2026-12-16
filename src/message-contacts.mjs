@@ -1,8 +1,10 @@
+import {messageHistoryWindow, messageWindowShift} from './message-history-window.mjs';
 import {contactMatches, messageContactTools} from './message-contact-tools.mjs';
 import {tagUserId, tagAvatar} from './user-tags-core.mjs';
 import {levelUserId, messagePeerId} from './appearance-user-levels.mjs';
 
 
+const dates = new Intl.DateTimeFormat('zh-CN',{year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'numeric',second:'numeric',hour12:false});
 function messageTime(value) {
   const parsed = typeof value === 'string' ? Date.parse(value.trim()) : NaN;
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
@@ -45,7 +47,7 @@ export function verifiedMessagePeer(json, account, uid, allowEmpty = false) {
   return {uid, name:target.member_name.trim(), avatar:'', lastMessage};
 }
 
-export function messageContacts(doc, {accountOf, api, request=doc.defaultView.fetch?.bind(doc.defaultView), report=()=>{}, tagsFor=()=>[]}) {
+export function messageContacts(doc, {accountOf, api, request=doc.defaultView.fetch?.bind(doc.defaultView), report=()=>{}, tagsFor=()=>[],archive:providedArchive=null}) {
   const win = doc.defaultView;
   let owner = null, revision = -1, entries = [], boundList = null, seen = '', stopped = false, readSerial = 0;
   const controls = new Map(), local = new Map(), lookups = new Map(), busy = new Set();
@@ -53,7 +55,18 @@ export function messageContacts(doc, {accountOf, api, request=doc.defaultView.fe
   const live = account => owner === account && accountOf(doc) === account && doc.documentElement.hasAttribute('data-flow-style');
   let editingPeer = null, verifiedOutgoing = null, routeUid = null;
   const notes=new Map();
-  const tools = messageContactTools(doc, {refresh:filterList, writeNote:async(person,note,previous)=>{
+  let view=null, catalog=null, originals=new Map(), filter=null, searchAnchor=null, generation=0;
+  const linkFor=uid=>local.get(uid)||originals.get(uid);
+  function capture(link) {
+    if(!view || !boundList?.classList.contains('flow-pm-window'))return null;
+    const uid=messagePeerId(link.href,doc.location.href), top=link.getBoundingClientRect().top;
+    const account=owner, token=generation, term=tools.input.value;
+    return ()=>{
+      if(token===generation && live(account) && tools.input.value===term)view?.show(uid,top);
+    };
+  }
+  const archive=providedArchive||{reset(){},sync(){},entries:()=>[],matches:()=>false,hit:()=>null,isComposing:()=>false,isRecovered:()=>false};
+  const tools = messageContactTools(doc, {refresh:filterList, focusResults:()=>tools.input.getBoundingClientRect().top<0 && view?.focusVisible(), writeNote:async(person,note,previous)=>{
     const account=owner;
     if (!live(account) || messagePeerId(doc.location.href,doc.location.href)!==person.uid || editingPeer?.uid!==person.uid) return false;
     try { accept(account, await data('note',{person,note,previous})); return live(account); }
@@ -71,6 +84,7 @@ export function messageContacts(doc, {accountOf, api, request=doc.defaultView.fe
     const name=head?.querySelector('.app-title b')?.textContent.trim();
     const display=editingPeer || record?.person || (tagUserId(uid) && uid!=='5230' && uid!==owner && name ? {uid,name,avatar:''} : null);
     tools.editor(head,display,notes.get(uid),{ready:revision>=0 && !!editingPeer,verified:!!editingPeer});
+    if(owner)archive.sync(owner,{searchInput:tools.input,known:entries,uid});
     return record;
   }
   function accept(account, state) {
@@ -86,9 +100,10 @@ export function messageContacts(doc, {accountOf, api, request=doc.defaultView.fe
     catch { if (live(account)) report('私信联系人读取失败，刷新后可重试。'); }
   }
   function clearList() {
+    view?.dispose();view=null;catalog=filter=null;originals.clear();
     for (const [link, button] of controls) {link.classList.remove('flow-pm-hidden'); button.remove();}
     for(const a of boundList?.querySelectorAll(':scope>a') || []){
-      a.classList.remove('flow-pm-filtered');a.querySelectorAll('.flow-pm-row-note,.flow-pm-uid').forEach(n=>n.remove());
+      a.classList.remove('flow-pm-filtered','flow-pm-recovered','flow-pma-has-hit','flow-pm-last');a.querySelectorAll('.flow-pma-recovered-tag,.flow-pm-row-note,.flow-pm-uid,.flow-pma-hit-preview,.flow-pma-hit-time').forEach(n=>n.remove());
     }
     tools.clearList();
     controls.clear();
@@ -96,6 +111,7 @@ export function messageContacts(doc, {accountOf, api, request=doc.defaultView.fe
     local.clear(); boundList?.classList.remove('flow-pm-list'); boundList = null;
   }
   function reset() {
+    generation++;searchAnchor=null;archive.reset();
     tools.reset();notes.clear();editingPeer=verifiedOutgoing=routeUid=null;
     for(const n of doc.querySelectorAll('.flow-message-dialog-background .flow-pm-row-note,.flow-message-dialog-background .flow-pm-search,.flow-message-dialog-background .flow-pm-empty'))n.remove();
     owner = null; revision = -1; entries = []; seen = ''; stopped = false; readSerial++;
@@ -112,11 +128,16 @@ export function messageContacts(doc, {accountOf, api, request=doc.defaultView.fe
     const controller = new win.AbortController(); lookups.set(uid, controller);
     const deadline = win.setTimeout(() => controller.abort(), 10000);
     try {
-      const res = await request(`/api/notification/message/with/${uid}`, {credentials:'same-origin',mode:'same-origin',redirect:'error',signal:controller.signal});
+      let json;
+      if(providedArchive)json=await archive.fetchPeer(uid);
+      else{
+        const res=await request(`/api/notification/message/with/${uid}`,{credentials:'same-origin',mode:'same-origin',redirect:'error',signal:controller.signal});
+        if([401,403,429].includes(res.status))stopped=true;
+        if(!res.ok||!/application\/json/i.test(res.headers.get('content-type')||''))throw Error();
+        json=await res.json();
+      }
       if (!live(account) || controller.signal.aborted || messagePeerId(doc.location.href,doc.location.href)!==uid) return;
-      if ([401,403,429].includes(res.status)) stopped = true;
-      if (!res.ok || !/application\/json/i.test(res.headers.get('content-type') || '')) throw Error();
-      const json = await res.json(), person = verifiedMessagePeer(json, account, uid, true);
+      const person = verifiedMessagePeer(json, account, uid, true);
       if (person && live(account) && !controller.signal.aborted && messagePeerId(doc.location.href,doc.location.href)===uid) {
         verifiedOutgoing=person;
         // Opening an empty conversation does not add it to history.
@@ -134,11 +155,11 @@ export function messageContacts(doc, {accountOf, api, request=doc.defaultView.fe
     button.addEventListener('click', async () => {
       const uid = messagePeerId(link.href, doc.location.href), person = uid && rowPerson(link,uid);
       if (!person || busy.has(uid)) return;
+      const token=generation, list=boundList, focused=doc.activeElement===button || doc.activeElement===doc.body;
       busy.add(uid); const pinned = button.getAttribute('aria-pressed') !== 'true';
-      try { await save('pin', person, pinned); } finally { busy.delete(uid); }
-      if (!button.isConnected || button.hidden) {
-        const replacement = [...controls].find(([a,b]) => !b.hidden && messagePeerId(a.href,doc.location.href) === uid);
-        replacement?.[1].focus({preventScroll:true});
+      try { await save('pin', person, pinned); } finally { if(token===generation)busy.delete(uid); }
+      if (focused && token===generation && list===boundList && (doc.activeElement===button || doc.activeElement===doc.body)) {
+        view?.show(uid,undefined,true)?.focus({preventScroll:true});
       }
     });
     return button;
@@ -164,8 +185,8 @@ export function messageContacts(doc, {accountOf, api, request=doc.defaultView.fe
     if (label.firstChild?.nodeType !== 3) label.prepend(doc.createTextNode(person.name));
     else if (label.firstChild.data !== person.name) label.firstChild.data = person.name;
     const setText = (selector,value) => {const el=link.querySelector(selector); if (el.textContent !== value) el.textContent=value;};
-    setText('.content',original?.querySelector('.content')?.textContent || '已保存历史会话，点击查看记录');
-    setText('.right',original?.querySelector('.right')?.textContent || (entry.lastMessage ? new Date(entry.lastMessage).toLocaleString('zh-CN',{hour12:false}) : ''));
+    setText('.content',original?.querySelector('.content')?.textContent || entry.excerpt || '已保存历史会话，点击查看记录');
+    setText('.right',original?.querySelector('.right')?.textContent || (entry.lastMessage ? dates.format(entry.lastMessage) : ''));
     const img = link.querySelector('img'); const src = original?.querySelector('img.avatar')?.src || person.avatar;
     if (src && img.getAttribute('src') !== src) img.src=src;
     if (!src && img.hasAttribute('src')) img.removeAttribute('src');
@@ -180,50 +201,131 @@ export function messageContacts(doc, {accountOf, api, request=doc.defaultView.fe
     const list = panel?.querySelector('.talk-list');
     if (boundList !== list) {clearList(); boundList=list;}
     if (!owner || revision < 0 || !list || list.querySelector('.flow-notification-loading') || /^(Loading|加载中)[.…。]*$/i.test(list.textContent.trim())) return;
-    const originals = new Map();
+    originals=new Map();
     for (const a of list.querySelectorAll(':scope>a:not(.flow-pm-contact)')) {
       const uid=messagePeerId(a.href,doc.location.href); if (uid) originals.set(uid,a);
     }
-    const pinned = entries.filter(p=>p.pin).sort((a,b)=>b.pin-a.pin);
-    const history = entries.filter(p=>!p.pin && !originals.has(p.uid)).sort((a,b)=>b.lastMessage-a.lastMessage);
-    const wanted = new Set([...pinned,...history].map(p=>p.uid));
-    for (const [uid,a] of local) if (!wanted.has(uid)) {a.remove(); local.delete(uid);}
+    const savedRows=archive.entries();
+    const nativeIds=[...originals.keys()].join(',');
+    if(!catalog || catalog.saved!==savedRows || catalog.contacts!==entries || catalog.nativeIds!==nativeIds){
+      catalog=buildCatalog(savedRows,nativeIds);
+    }
+    if(!view)view=messageHistoryWindow(list,{paint,linkFor,capture,alive:()=>list===boundList && live(owner)});
     for (const [a,b] of controls) if (!list.contains(a)) {b.remove();controls.delete(a);}
     list.classList.add('flow-pm-list');
-    const pinnedIds = new Set(pinned.map(p=>p.uid));
-    for (const [uid,a] of originals) {const hidden=pinnedIds.has(uid); a.classList.toggle('flow-pm-hidden',hidden); setPin(a,false,hidden);}
+    for (const [uid,a] of originals) {
+      const hidden=catalog.pinnedIds.has(uid);
+      a.classList.toggle('flow-pm-hidden',hidden);setPin(a,false,hidden);
+    }
     let cursor=list.firstElementChild;
-    for (const p of pinned) {
+    for (const p of catalog.pinned) {
       const a=localLink(p,originals.get(p.uid)); if (a!==cursor) list.insertBefore(a,cursor);
       setPin(a,true); cursor=controls.get(a).nextElementSibling;
     }
-    // Work from the end so an unchanged list never needs to move a focused row.
-    let after=null;
-    for (const p of [...history].reverse()) {
-      const a=localLink(p,null), b=controls.get(a);
-      if (a.parentElement!==list || !b || b.nextElementSibling!==after) list.insertBefore(a,after);
-      setPin(a,false); after=a;
-    }
     filterList();
   }
-  function filterList() {
-    const list=boundList;
-    if(!list || !owner || revision<0)return;
-    const query = tools.input.value.trim();
-    let matches=0;
-    for(const a of list.querySelectorAll(':scope>a')) {
-      const uid=messagePeerId(a.href,doc.location.href);
-      if(!uid)continue;
-      const note=notes.get(uid) || '';
-      const visible=contactMatches(query,uid,contactName(a),tagsFor(uid,owner),note);
-      a.classList.toggle('flow-pm-filtered',!visible);
-      const pin=controls.get(a);
-      if(pin)pin.classList.toggle('flow-pm-filtered',!visible);
-      if(visible && !a.classList.contains('flow-pm-hidden'))matches++;
-      adorn(a.querySelector('.talk-item'),'flow-pm-row-note',note && '备注：'+note);
-      adorn(a.querySelector('.middle'),'flow-pm-uid',query===uid ? 'UID '+uid : '');
+  function buildCatalog(saved,nativeIds) {
+    const localRows = new Map(saved.map(row=>[row.uid,row]));
+    for (const p of entries) {
+      const saved=localRows.get(p.uid);
+      const newer=saved && saved.lastMessage >= (p.lastMessage||0);
+      localRows.set(p.uid,saved?{...p,lastMessage:Math.max(p.lastMessage||0,saved.lastMessage||0),
+        excerpt:(newer&&saved.excerpt)||p.excerpt||saved.excerpt}:p);
     }
-    tools.listState(list,matches);
+    const rows = [...localRows.values()];
+    const pinned = rows.filter(p=>p.pin).sort((a,b)=>b.pin-a.pin);
+    const history = rows.filter(p=>!p.pin && !originals.has(p.uid)).sort((a,b)=>
+      (b.lastMessage||0)-(a.lastMessage||0)||a.uid.length-b.uid.length||a.uid.localeCompare(b.uid));
+    return {saved,contacts:entries,nativeIds,pinned,history,pinnedIds:new Set(pinned.map(p=>p.uid))};
+  }
+  function filterList(event) {
+    const list=boundList;
+    if(!list || !owner || !view || !catalog || revision<0 || archive.isComposing() || event?.isComposing)return;
+    const query=tools.input.value.trim();
+    if(event?.type==='input' && filter?.value===tools.input.value)return;
+    const changed=query!==(filter?.query||'');
+    if(changed && query && !filter?.query)searchAnchor=view.position();
+    const terms=[...new Set(query.toLowerCase().split(/\s+/u).filter(Boolean))];
+    const matchedTerms={}, leading=[];
+    let messages=0;
+    function matches(uid,name) {
+      if(!query)return true;
+      const tags=tagsFor(uid,owner),note=notes.get(uid)||'';
+      const included=terms.filter(w=>contactMatches(w,uid,name,tags,note));
+      if(included.length)matchedTerms[uid]=included;
+      const hit=archive.hit(uid);
+      if(hit)messages+=hit.count;
+      return !!hit || terms.length===included.length || contactMatches(query,uid,name,tags,note) || archive.matches(uid);
+    }
+    for(const p of catalog.pinned)if(matches(p.uid,contactName(local.get(p.uid))))leading.push(p.uid);
+    for(const [uid,a] of originals)if(!catalog.pinnedIds.has(uid)&&matches(uid,contactName(a)))leading.push(uid);
+    const history=query?catalog.history.filter(p=>matches(p.uid,p.name)):catalog.history;
+    const last=history.at(-1)?.uid||leading.at(-1);
+    const visible=new Set(leading);
+    const rebuild=changed || filter?.catalog!==catalog || filter?.history.length!==history.length ||
+      (query && history.some((entry,i)=>entry!==filter.history[i]));
+    filter={query,terms,matchedTerms,last,catalog,history,value:tools.input.value};
+    for(const [uid,a] of originals)decorate(a,uid,visible.has(uid));
+    for(const p of catalog.pinned)decorate(local.get(p.uid),p.uid,visible.has(p.uid));
+    tools.listState(list,leading.length+history.length,messages,archive.isPending?.(query));
+    view.update(leading,history,rebuild,!changed);
+    if(changed){
+      if(query && searchAnchor && !doc.documentElement.classList.contains('flow-message-dialog-open')){
+        win.scrollBy({top:tools.input.getBoundingClientRect().top-100,behavior:'instant'});
+      }
+      if(!query && searchAnchor){view.show(searchAnchor.uid,searchAnchor.top);searchAnchor=null;}
+    }
+  }
+  function paint(rows,below,force) {
+    const wanted=new Set(rows.map(row=>row.uid));
+    for(const [uid,a] of local){
+      if(wanted.has(uid)||catalog.pinnedIds.has(uid))continue;
+      controls.get(a)?.remove();controls.delete(a);a.remove();local.delete(uid);
+    }
+    let after=below;
+    for(let i=rows.length-1;i>=0;i--){
+      const p=rows[i], current=local.get(p.uid);
+      const a=current && !force?current:localLink(p,null), b=controls.get(a);
+      if(a.parentElement!==boundList || !b || b.nextElementSibling!==after)boundList.insertBefore(a,after);
+      if(force || !current || !b){
+        setPin(a,false);
+        decorate(a,p.uid,true);
+      }
+      after=a;
+    }
+    archive.highlightList?.(boundList,filter.query,filter.matchedTerms);
+  }
+  function decorate(a,uid,visible) {
+    const {query,terms,last}=filter, note=notes.get(uid)||'';
+    a.classList.toggle('flow-pm-filtered',!visible);
+    a.classList.toggle('flow-pm-last',visible && uid===last);
+    const recovered=archive.isRecovered(uid);
+    a.classList.toggle('flow-pm-recovered',recovered);
+    adorn(a,'flow-pma-recovered-tag',recovered?'找回':'');
+    const pin=controls.get(a);
+    if(pin)pin.classList.toggle('flow-pm-filtered',!visible);
+    adorn(a.querySelector('.talk-item'),'flow-pm-row-note',note && '备注：'+note);
+    adorn(a.querySelector('.middle'),'flow-pm-uid',terms.includes(uid) ? 'UID '+uid : '');
+    const hit=query&&archive.hit(uid);
+    a.classList.toggle('flow-pma-has-hit',!!hit);
+    const date=hit&&new Date(hit.created_at);
+    const time=date&&Number.isFinite(date.getTime())?dates.format(date).replace(/:\d{2}$/,''):'';
+    adorn(a.querySelector('.talk-item'),'flow-pma-hit-time',time);
+    const parent=a.querySelector('.middle');
+    if(parent){
+      let snippet=parent.querySelector('.flow-pma-hit-preview');
+      if(!hit)snippet?.remove();
+      else{
+        const source=hit.content,lower=source.toLowerCase();
+        const at=Math.min(...terms.map(w=>lower.indexOf(w)).filter(n=>n>=0),source.length);
+        const before=Array.from(source.slice(0,at)),start=before.length>14?'…'+before.slice(-8).join(''):before.join('');
+        const end=Array.from(source.slice(at,at+300)),length=42+Math.max(0,...terms.map(w=>w.length));
+        const excerpt=start+end.slice(0,length).join('')+(end.length>length||source.length>at+300?'…':'');
+        if(!snippet){snippet=doc.createElement('span');snippet.dataset.flowOwned='';snippet.className='flow-pma-hit-preview';parent.append(snippet);}
+        adorn(snippet,'flow-pma-excerpt',excerpt);
+        adorn(snippet,'flow-pma-hit-badge',hit.count>1?hit.count+' 条匹配':'');
+      }
+    }
   }
   function adorn(parent,cls,text) {
     if(!parent)return;
@@ -236,7 +338,7 @@ export function messageContacts(doc, {accountOf, api, request=doc.defaultView.fe
     if (!on || !/^\/notification\/?$/.test(doc.location.pathname)) {if(owner || doc.querySelector('.flow-pm-heading'))reset();return;}
     const account=accountOf(doc);
     if (!tagUserId(account)) {if(owner || (account==='guest' && doc.querySelector('.flow-pm-heading')))reset();if(account!=='guest')syncEditor();return;}
-    if (owner!==account) {reset();owner=account;void reload();}
+    if (owner!==account) {if(owner)reset();owner=account;void reload();}
     const uid=messagePeerId(doc.location.href,doc.location.href);
     if(routeUid!==uid){
       for(const job of lookups.values())job.abort();lookups.clear();
@@ -250,5 +352,6 @@ export function messageContacts(doc, {accountOf, api, request=doc.defaultView.fe
     if (record.verified) void save('remember',record.person);
     else if(verifiedOutgoing?.uid!==uid)void verifyOutgoing(uid,owner);
   }
-  return {sync, reset, reload, refreshSearch(){if(owner && tools.input.value && live(owner))filterList();}, storageKey:()=>owner && `flowMessageContactsV1:${win.location.origin}|${owner}`};
+  return {sync, reset, reload, windowShift:records=>messageWindowShift(boundList,records),
+    refreshArchive(){render();syncEditor();},refreshSearch(){if(owner && tools.input.value && live(owner))filterList();}, storageKey:()=>owner && `flowMessageContactsV1:${win.location.origin}|${owner}`};
 }

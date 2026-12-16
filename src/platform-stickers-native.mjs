@@ -1,3 +1,4 @@
+import {terminalMeasureFilter,terminalPageObserver} from './terminal-measure.mjs';
 import {PLATFORM_STICKERS} from './platform-stickers-data.mjs';
 import {UNICODE_EMOJI,unicodeEmojiGlyph,unicodeEmojiNavigation} from './unicode-emoji.mjs';
 import {platformCodec,platformStickerRequest,platformStickerImage,decoratePlatformImages} from './platform-stickers.mjs';
@@ -62,7 +63,7 @@ export function platformStickersNative(w){
   for(const root of d.querySelectorAll('.post-content,.markHtml-wrapper,.message-content'))decoratePlatformImages(root);
  }
  function schedule(){if(!frame&&!dead)frame=w.requestAnimationFrame(sync);}
- const observer=new w.MutationObserver(records=>{if(records.some(r=>!(r.target.nodeType===1?r.target:r.target.parentElement)?.closest('.CodeMirror,.flow-platform-panel,.flow-compose-stickers')&&!(r.type==='attributes'&&r.attributeName==='class'&&r.target.matches?.('img.flow-platform-emoji'))))schedule();});
+ const observer=terminalPageObserver(w,records=>{const measuring=terminalMeasureFilter();if(records.some(r=>!measuring(r)&&!(r.target.nodeType===1?r.target:r.target.parentElement)?.closest('.CodeMirror,.flow-platform-panel,.flow-compose-stickers')&&!(r.type==='attributes'&&r.attributeName==='class'&&r.target.matches?.('img.flow-platform-emoji'))))schedule();});
  if(d.documentElement)observer.observe(d.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['data-flow-style','class']});
  function loaded(){if(d.documentElement)observer.observe(d.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['data-flow-style','class']});schedule();}
  d.addEventListener('DOMContentLoaded',loaded);w.addEventListener('hashchange',schedule);sync();

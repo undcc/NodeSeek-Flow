@@ -1,6 +1,6 @@
-import {parseSearchHistory,SEARCH_HISTORY_KEY,searchHistoryNative} from './search-history-native.mjs';
+import {parseSearchHistory,SEARCH_HISTORY_KEY,searchHistoryNative,searchOverlayChanged} from './search-history-native.mjs';
 export function searchRecordsNative(win,{isUserEvent=e=>e.isTrusted}={}){
- const legacy=searchHistoryNative(win,{isUserEvent}),d=win.document,root=d.documentElement;
+ const d=win.document,root=d.documentElement;
  let vm=null,overlay=null,host=null,token=null,uid='',original=null,wrapper=null,generation='',baseline=false,pendingSearch=null,snapshot=null,ready=false,paused=false,destroyed=false,queued=false,notice=null;
  const account=()=>String(win.__config__?.user?.member_id??'');
  const active=()=>root?.hasAttribute('data-flow-style')&&!!account();
@@ -47,10 +47,11 @@ export function searchRecordsNative(win,{isUserEvent=e=>e.isTrusted}={}){
   }
   if(m.type==='pick'&&ready){const r=snapshot?.records.find(r=>r.id===m.record?.id);if(r)vm.restoreSearch({query:r.query,scope:r.scope,category:r.category});}
  }
- const observer=new win.MutationObserver(ms=>{if(ms.some(m=>m.target===root||m.target===overlay||overlay?.contains(m.target)||[...m.addedNodes,...m.removedNodes].some(n=>n.nodeType===1&&(n.matches?.('.search-overlay')||n.querySelector?.('.search-overlay')))))schedule();});
- observer.observe(root,{subtree:true,childList:true,attributes:true,attributeFilter:['data-flow-style']});
+ const legacy=searchHistoryNative(win,{isUserEvent,onChanges(records){
+  if(searchOverlayChanged(records.filter(m=>m.type!=='characterData'),root,overlay))schedule();
+ }});
  const probe=()=>{if(token&&!ready&&valid(vm,overlay)){try{emit({type:'ready',token,records:parseSearchHistory(win.localStorage.getItem(SEARCH_HISTORY_KEY)),categories:vm.categories.map(c=>[c.id,c.name])});}catch{}}else schedule();};
  const hide=()=>{paused=true;reset();},show=()=>{paused=false;schedule();};
  win.addEventListener('flow-search-records-result',receive);win.addEventListener('flow-search-records-probe',probe);win.addEventListener('pagehide',hide);win.addEventListener('pageshow',show);schedule();
- return {sync:reconcile,destroy(){destroyed=true;observer.disconnect();reset();legacy.destroy();win.removeEventListener('flow-search-records-result',receive);win.removeEventListener('flow-search-records-probe',probe);win.removeEventListener('pagehide',hide);win.removeEventListener('pageshow',show);}};
+ return {sync:reconcile,destroy(){destroyed=true;reset();legacy.destroy();win.removeEventListener('flow-search-records-result',receive);win.removeEventListener('flow-search-records-probe',probe);win.removeEventListener('pagehide',hide);win.removeEventListener('pageshow',show);}};
 }

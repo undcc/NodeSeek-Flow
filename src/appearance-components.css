@@ -12,7 +12,7 @@ html[data-flow-style] .flow-category-rail .flow-categories.nsk-panel{margin:0!im
 html[data-flow-style] .flow-category-rail .flow-categories ul{display:grid;gap:2px}
 html[data-flow-style] .flow-category-rail .flow-categories li>a{box-sizing:border-box;min-height:32px;margin:0;padding:6px 8px!important;line-height:1.5;justify-content:center}
 @media(min-width:901px){
- html[data-flow-style] #nsk-body:has(.flow-category-rail){grid-template-columns:104px minmax(0,1fr) 260px}
+ html[data-flow-style] #nsk-body.flow-has-category-rail{grid-template-columns:104px minmax(0,1fr) 260px}
  html[data-flow-style] .flow-category-rail{width:104px}
 }
 @media(pointer:coarse){html[data-flow-style] .flow-category-rail .flow-categories ul{gap:8px}html[data-flow-style] .flow-category-rail .flow-categories li>a{min-height:44px}}
@@ -180,16 +180,16 @@ html[data-flow-style] #nsk-right-panel-container :is(button,a):focus-visible{out
 
 /* Use a full-width category row below 1080 + 2 * (104 + 18 + 24) = 1372px. */
 @media(min-width:1372px){
- html[data-flow-style] #nsk-body:has(.flow-category-rail){position:relative;grid-template-columns:minmax(0,1fr) 260px;gap:20px}
+ html[data-flow-style] #nsk-body.flow-has-category-rail{position:relative;grid-template-columns:minmax(0,1fr) 260px;gap:20px}
  html[data-flow-style] .flow-category-rail{position:fixed;top:calc(var(--flow-sticky-header-height,52px) + 24px);left:calc((100% - 1080px)/2 - 122px);width:104px;max-height:calc(100dvh - var(--flow-sticky-header-height,52px) - 40px);overflow-y:auto;overscroll-behavior:contain}
 }
 @media(max-width:1371px){
- html[data-flow-style] #nsk-body:has(.flow-category-rail){grid-template-columns:minmax(0,1fr) 260px;gap:20px}
+ html[data-flow-style] #nsk-body.flow-has-category-rail{grid-template-columns:minmax(0,1fr) 260px;gap:20px}
  html[data-flow-style] .flow-category-rail{position:static;grid-column:1/-1;width:100%;padding:8px}
  html[data-flow-style] .flow-category-rail .flow-categories ul{display:flex;flex-wrap:wrap;gap:4px}
  html[data-flow-style] .flow-category-rail .flow-categories li{width:auto}
 }
-@media(max-width:900px){html[data-flow-style] #nsk-body:has(.flow-category-rail){grid-template-columns:minmax(0,1fr);gap:18px}}
+@media(max-width:900px){html[data-flow-style] #nsk-body.flow-has-category-rail{grid-template-columns:minmax(0,1fr);gap:18px}}
 
 
 html[data-flow-style] #nsk-right-panel-container>:is(.user-card,.flow-account-cache) .user-head{align-items:flex-start;padding-bottom:12px}

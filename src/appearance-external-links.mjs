@@ -1,3 +1,4 @@
+import {terminalMeasureFilter} from './terminal-measure.mjs';
 import {cleanAffiliateUrl} from './affiliate-core.mjs';
 // Only recognized NodeSeek wrappers are decoded; merchant cleaning is local and opt-in.
 function externalJumpParts(href, baseURL) {
@@ -52,7 +53,7 @@ export function deriveExternalLink(href,baseURL,{direct=true,affiliate={enabled:
   return {url,affChanged:clean.changed,originalTarget:target,ruleId:clean.ruleId};
 }
 
-export function appearanceExternalLinks(doc,{onContext=()=>{},now=()=>Date.now(),isTrustedEvent=event=>event.isTrusted}={}) {
+export function appearanceExternalLinks(doc,{PageObserver=doc.defaultView.MutationObserver,onContext=()=>{},now=()=>Date.now(),isTrustedEvent=event=>event.isTrusted}={}) {
   const win = doc.defaultView;
   const content = '.post-content,.signature';
   const excluded = 'form,#editor,.md-editor,.CodeMirror,.cm-editor,[contenteditable]:not([contenteditable="false"]),[role="button"],button,[download]';
@@ -100,8 +101,12 @@ export function appearanceExternalLinks(doc,{onContext=()=>{},now=()=>Date.now()
       for (const link of owned.keys()) if (!eligible(link)) restore(link);
     });
   }
-  const observer = new win.MutationObserver(records => {
+  const observer = new PageObserver(records => {
+    const measuring = terminalMeasureFilter();
+    let changed = false;
     for (const record of records) {
+      if (measuring(record)) continue;
+      changed = true;
       if (record.type === 'attributes') {
         const link = record.target.closest('a');
         if (link) pending.add(link);
@@ -112,7 +117,7 @@ export function appearanceExternalLinks(doc,{onContext=()=>{},now=()=>Date.now()
         record.addedNodes.forEach(collect);
       }
     }
-    schedule();
+    if (changed) schedule();
   });
   function beforeInteraction(event) {
     if (event.type === 'keydown' && event.key !== 'Enter') return;

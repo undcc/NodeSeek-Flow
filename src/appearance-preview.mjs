@@ -1,3 +1,4 @@
+import {terminalMeasureFilter} from './terminal-measure.mjs';
 import {flowIcon,showFlowScrollLockedDialog} from './appearance-dom.mjs';
 // Preview reads only its own preferences.
 export function previewPostURL(href,origin){
@@ -84,12 +85,32 @@ export function topicPreview(doc,{onView=()=>{}}={}){
       }
     };
     d.addEventListener('keydown',capture,true);d.addEventListener('keydown',key);child.addEventListener('hashchange',syncLink);child.addEventListener('popstate',syncLink);
-    const observer=new win.MutationObserver(syncLink);observer.observe(d.body,{childList:true,subtree:true});
+    const navigation=child.navigation;
+    const observer=new win.MutationObserver(records=>{
+      if(scoped&&(!content.isConnected||!title.isConnected||!sidebar.isConnected)){
+        observer.disconnect();scoped=false;
+        observer.observe(d.body,{childList:true,subtree:true});
+      }
+      const measuring=terminalMeasureFilter();
+      if(records.some(r=>!measuring(r)))syncLink();
+    });
+    // Native pagination can change the URL without replacing any comments.
+    const content=d.querySelector('.nsk-post .post-content'),title=d.querySelector('.nsk-post h1'),sidebar=d.getElementById('nsk-right-panel-container');
+    let scoped=!!(navigation?.currentEntry&&content&&title&&sidebar);
+    if(scoped){
+      navigation.addEventListener('currententrychange',syncLink);
+      // Track late identity/title updates and structural replacements outside the terminal.
+      for(const node of [content,title,sidebar]){
+        for(let n=node;n&&n!==d.documentElement;n=n.parentElement)observer.observe(n,{childList:true});
+      }
+      for(const node of [title,sidebar])observer.observe(node,{childList:true,subtree:true});
+    }else observer.observe(d.body,{childList:true,subtree:true});
     releaseFrame=()=>{
       observer.disconnect();
       // Navigated frames may revoke their sandbox wrappers.
       try{d.removeEventListener('keydown',capture,true);d.removeEventListener('keydown',key);}catch{}
       try{child.removeEventListener('hashchange',syncLink);child.removeEventListener('popstate',syncLink);}catch{}
+      try{navigation?.removeEventListener('currententrychange',syncLink);}catch{}
     };
   }
   function open(url,label,button){

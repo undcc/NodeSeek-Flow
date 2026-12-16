@@ -8,7 +8,7 @@ export function helperImageState(root){
 
 export function helperImageUploads(doc){
  const w=doc.defaultView,jobs=new WeakMap();
- function start(input,blob,{id,command,valid}){
+ function start(input,blob,{id,command,valid,insert=true}){
   if(jobs.has(input))throw Error('duplicate');
   const status=input.closest('.md-editor,.message-input')?.querySelector('#nodeimage-status');
   if(!status||!command('helper-watch'))throw Error('helper');
@@ -22,7 +22,7 @@ export function helperImageUploads(doc){
    if(!valid()){settle('expired');return;}
    let url;try{url=new URL(data.url);}catch{settle('helper-failed');return;}
    if(url.protocol!=='https:'||url.port||url.username||url.password||!/(^|\.)nodeimage\.com$/i.test(url.hostname)||/[\s<>()[\]\\]/.test(data.url)){settle('helper-failed');return;}
-   if(!command('insert',url.href)){settle('expired');return;}
+   if(insert&&!command('insert',url.href)){settle('expired');return;}
    settle(null,{url:url.href});
   };
   const failed=()=>{

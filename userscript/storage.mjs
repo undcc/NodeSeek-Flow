@@ -1,4 +1,7 @@
 import {cloneValue} from './clone.mjs';
+import {pmBlockEnd} from './../src/message-archive-value.mjs';
+import {messageArchiveGM} from './../src/message-archive-gm.mjs';
+export function userscriptMessages(gm,prefix='nsf-us-v1:'){return messageArchiveGM(gm,{prefix:prefix+'private-messages:'});}
 export function flowEvent(){
  const listeners=new Set();
  return {addListener:fn=>listeners.add(fn),removeListener:fn=>listeners.delete(fn),hasListener:fn=>listeners.has(fn),
@@ -60,7 +63,80 @@ export function userscriptCredentials(gm,prefix='nsf-us-v1:'){
 
 export function userscriptJournal(gm,prefix='nsf-us-v1:'){
  const key=k=>prefix+'journal:'+k;
- return {get:k=>gm.getValue(key(k)),set:(k,v)=>gm.setValue(key(k),v),remove:k=>gm.deleteValue(key(k)),prune:async now=>{
-  for(const k of await gm.listValues())if(k.startsWith(prefix+'journal:')&&k!==key('active')){const v=await gm.getValue(k);if(v?.expires<now)await gm.deleteValue(k);}
+ const block=(id,i)=>key('rollback:'+id+':'+i);
+ const chunkChars=131072;
+ const parts=ref=>ref.version===1?Math.ceil(ref.chars/chunkChars):ref.parts;
+ function reference(record){
+  const ref=record?.messageBlocks;
+  if(ref===undefined)return null;
+  if(![1,2].includes(ref?.version)||typeof ref.id!=='string'||!/^[a-f0-9-]{36}$/.test(ref.id)||!Number.isSafeInteger(ref.chars)||ref.chars<1||ref.chars>536870888)throw Error('私信恢复记录异常，请保留数据');
+  const count=parts(ref);
+  if(!Number.isSafeInteger(count)||count<Math.ceil(ref.chars/chunkChars)||count>Math.ceil(ref.chars/(chunkChars-1)))throw Error('私信恢复分段数量无效');
+  return ref;
+ }
+ async function get(k){
+  const v=await gm.getValue(key(k)),ref=k==='active'?reference(v):null;
+  if(!ref)return v;
+  const chunks=[];let left=ref.chars;
+  for(let i=0;i<parts(ref);i++){
+   const part=await gm.getValue(block(ref.id,i));
+   const expected=Math.min(chunkChars,left);
+   if(typeof part!=='string'||(part.length!==expected&&!(ref.version===2&&left>chunkChars&&part.length===chunkChars-1)))throw Error('私信恢复分段缺失，请保留数据');
+   chunks.push(part);left-=part.length;
+  }
+  if(left!==0)throw Error('私信恢复分段不完整，请保留数据');
+  const {messageBlocks,...rest}=v;
+  return {...rest,privateMessages:JSON.parse(chunks.join(''))};
+ }
+ async function set(k,v){
+  if(k==='active'&&v?.privateMessages?.length){
+   const {privateMessages,...rest}=v;
+   const prior=reference(await gm.getValue(key(k)));
+   // Only the search write intent changes within a restore.
+   if(prior&&prior.id===v.id)return gm.setValue(key(k),{...rest,messageBlocks:prior});
+   const text=JSON.stringify(privateMessages);
+   if(text.length>chunkChars){
+    const ref=reference({messageBlocks:{version:1,id:v.id,chars:text.length}});
+    if(prior)throw Error('上次恢复尚未完成，请保留数据');
+    let created=0;
+    try{
+     for(let at=0;at<text.length;){
+      const end=pmBlockEnd(text,at,chunkChars);
+      if(end<text.length&&end-at<chunkChars)ref.version=2;
+      const name=block(ref.id,created++),part=text.slice(at,end);at=end;
+      await gm.setValue(name,part);
+      if(await gm.getValue(name)!==part)throw Error('私信恢复分段写入失败，请检查本地存储空间');
+     }
+     if(ref.version===2)ref.parts=created;
+     await gm.setValue(key(k),{...rest,messageBlocks:ref});
+     return;
+    }catch(error){
+     try{
+      if(await gm.getValue(key(k))===undefined){
+       for(let i=0;i<created;i++)await gm.deleteValue(block(ref.id,i));
+      }
+     }catch{}
+     throw error;
+    }
+   }
+  }
+  await gm.setValue(key(k),v);
+  if(k.startsWith('chunk:')&&(await gm.getValue(key(k)))?.text!==v.text)throw Error('备份分段写入失败，请检查本地存储空间');
+ }
+ async function remove(k){
+  const ref=k==='active'?reference(await gm.getValue(key(k))):null;
+  await gm.deleteValue(key(k));
+  if(ref){
+   if(await gm.getValue(key(k))!==undefined)throw Error('恢复记录未释放');
+   for(let i=0;i<parts(ref);i++)await gm.deleteValue(block(ref.id,i)).catch(()=>{});
+  }
+ }
+ return {get,set,remove,prune:async now=>{
+  const current=reference(await gm.getValue(key('active')));
+  for(const k of await gm.listValues())if(k.startsWith(key(''))&&k!==key('active')){
+   if(k.startsWith(key('rollback:'))){
+    if(!current||!k.startsWith(key('rollback:'+current.id+':')))await gm.deleteValue(k);
+   }else if((await gm.getValue(k))?.expires<now)await gm.deleteValue(k);
+  }
  }};
 }

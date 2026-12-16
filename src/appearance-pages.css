@@ -46,8 +46,8 @@ html[data-flow-style][data-flow-page="post"] .comments>.content-item:not(:last-c
 html[data-flow-style][data-flow-page="post"] .comments>.content-item>.post-content{margin:20px 0 0;font-size:var(--flow-font-comment);line-height:var(--flow-leading-comment)}
 html[data-flow-style][data-flow-page="post"] .comments>.content-item>.comment-menu{justify-content:flex-end;margin:0 -7px 0 0;gap:4px}
 html[data-flow-style][data-flow-page="post"] .comments>.content-item>.comment-menu .menu-item{min-height:28px;box-sizing:border-box;font-size:var(--flow-type-12)}
-html[data-flow-style][data-flow-page="post"] .comment-container>div:has(>.nsk-pager){padding:8px 22px!important;border:0}
-html[data-flow-style][data-flow-page="post"] .comment-container>div:has(>.nsk-pager):last-child{border-top:1px solid var(--flow-line)}
+html[data-flow-style][data-flow-page="post"] .comment-container>div.flow-comment-pager-holder{padding:8px 22px!important;border:0}
+html[data-flow-style][data-flow-page="post"] .comment-container>div.flow-comment-pager-holder:last-child{border-top:1px solid var(--flow-line)}
 html[data-flow-style][data-flow-page="post"] .comment-container .nsk-pager{padding:0;margin:0}
 html[data-flow-style][data-flow-page="post"] .comment-container>.nsk-pager{padding:8px 22px;justify-content:flex-end}
 html[data-flow-style][data-flow-page="post"] .topic-warning:empty{display:none}
@@ -247,12 +247,12 @@ html[data-flow-style][data-flow-page="post"]:not([data-flow-signature-font="orig
 @media(max-width:700px){
  html[data-flow-style][data-flow-page="post"]{--flow-comment-inset:16px}
  html[data-flow-style][data-flow-page="post"] .flow-comments-heading{padding:12px 16px}
- html[data-flow-style][data-flow-page="post"] .comment-container>div:has(>.nsk-pager){padding:8px 16px!important}
+ html[data-flow-style][data-flow-page="post"] .comment-container>div.flow-comment-pager-holder{padding:8px 16px!important}
 }
 
 
 html[data-flow-style][data-flow-page="post"] :is(.flow-comments-heading,.nsk-post>.content-item>.nsk-content-meta-info,.nsk-post>.content-item>.comment-menu){border-color:var(--flow-divider)}
-html[data-flow-style][data-flow-page="post"] .comment-container>div:has(>.nsk-pager):last-child{border-color:var(--flow-divider)}
+html[data-flow-style][data-flow-page="post"] .comment-container>div.flow-comment-pager-holder:last-child{border-color:var(--flow-divider)}
 html[data-flow-style][data-flow-page="post"] .comments>.content-item>.signature{margin:20px 0 0;padding-top:10px}
 html[data-flow-style][data-flow-page="post"] .comments>.content-item>.signature>:first-child{margin-top:0}
 html[data-flow-style][data-flow-page="post"] .comments>.content-item>.signature>:last-child{margin-bottom:0}

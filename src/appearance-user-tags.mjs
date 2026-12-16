@@ -1,3 +1,4 @@
+import {terminalMeasureFilter} from './terminal-measure.mjs';
 import {userTagSourceView} from './user-tag-sources-view.mjs';
 import {userTagSourceFor} from './user-tag-sources-context.mjs';
 import {flowBackupSend} from './backup-site-client.mjs';
@@ -8,10 +9,11 @@ import {flowIcon,showFlowScrollLockedDialog} from './appearance-dom.mjs';
 let tagsAccountSequence=0;
 export function userTagsAccount(doc){
  if(!doc.defaultView||doc.defaultView.document!==doc)return null;
- const selectors='#nsk-right-panel-container .user-card:not(.hover-user-card) .Username[href],#left-slide-panel .user-card:not(.hover-user-card) .Username[href]';
- const links=[...doc.querySelectorAll(selectors)];
+ // Keep both account checks rooted at their native panels.
+ const selector=' .user-card:not(.hover-user-card) .Username[href]';
+ const links=[...doc.querySelectorAll('#nsk-right-panel-container'+selector),...doc.querySelectorAll('#left-slide-panel'+selector)];
  if(links.length){const ids=links.map(a=>levelUserId(a.href,doc.location.href));return ids.every(id=>tagUserId(id)&&id===ids[0])?ids[0]:null;}
- if(doc.querySelector('#nsk-right-panel-container a[href="/signIn.html"],#left-slide-panel a[href="/signIn.html"]'))return 'guest';
+ if(doc.querySelector('#nsk-right-panel-container a[href="/signIn.html"]')||doc.querySelector('#left-slide-panel a[href="/signIn.html"]'))return 'guest';
  // Full profiles have no account card. Read only the existing native login UID.
  const win=doc.defaultView,id='tags-account-'+(++tagsAccountSequence);let account=null;
  const receive=e=>{try{const r=JSON.parse(e.detail);if(r.id===id&&r.ok&&(tagUserId(r.account)||r.account==='guest'))account=r.account;}catch{}};
@@ -19,7 +21,7 @@ export function userTagsAccount(doc){
  try{doc.dispatchEvent(new win.CustomEvent('flow-profile-native-command',{detail:JSON.stringify({id,op:'account',path:win.location.pathname})}));}finally{doc.removeEventListener('flow-profile-native-result',receive);}
  return account;
 }
-export function appearanceUserTags(doc,{send=message=>flowBackupSend(message),topLevel=doc.defaultView===doc.defaultView?.top,closeProfile=()=>{}, onTagsChanged=()=>{}}={}){
+export function appearanceUserTags(doc,{PageObserver=doc.defaultView.MutationObserver,send=message=>flowBackupSend(message),topLevel=doc.defaultView===doc.defaultView?.top,closeProfile=()=>{}, onTagsChanged=()=>{}}={}){
  const sourceView=userTagSourceView(doc,tagIcon);
  const win=doc.defaultView,anchors=new Map(),actions=new Map();
  const selector='.post-list-item .info-author a[href],.post-list-item a.info-author[href],.post-list-item .info-last-commenter a[href],.nsk-content-meta-info .author-info a[href],.nsk-content-meta-info a.author-name[href],[data-flow-profile-card] .Username[href]';
@@ -191,7 +193,7 @@ export function appearanceUserTags(doc,{send=message=>flowBackupSend(message),to
  };
  doc.addEventListener('pointerdown',leaveBlank,true);doc.addEventListener('focusout',leaveBlank);
  function schedule(){if(scheduled||!enabled)return;scheduled=true;win.queueMicrotask(()=>{scheduled=false;if(enabled)sync();});}
- const observer=new win.MutationObserver(records=>{if(records.some(r=>{const el=r.target.nodeType===1?r.target:r.target.parentElement;if(el?.closest('[data-flow-user-tags],.flow-user-level,.md-editor,textarea,[contenteditable]'))return false;if(el?.closest('.nsk-notification') && (el.matches(messageNameSelector) || el.closest('.talk-list>a[href],.app-title') || [...r.addedNodes,...r.removedNodes].some(n=>n.nodeType===1 && (n.matches('.talk-list,.app-title')||n.querySelector('.talk-list,.app-title,.talk-item')))))return true;return el?.closest('#nsk-head,.user-card,.head-container,.post-list-item,.nsk-content-meta-info')||[...r.addedNodes,...r.removedNodes].some(n=>n.nodeType===1&&(n.matches?.('#nsk-head,#nsk-frame,.flow-user-level,.hover-user-card,.head-container,.post-list-item,.content-item')||n.querySelector?.(selector)));}))schedule();});
+ const observer=new PageObserver(records=>{const measuring=terminalMeasureFilter();if(records.some(r=>{if(measuring(r))return false;const el=r.target.nodeType===1?r.target:r.target.parentElement;if(el?.closest('[data-flow-user-tags],.flow-user-level,.md-editor,textarea,[contenteditable]'))return false;if(el?.closest('.nsk-notification') && (el.matches(messageNameSelector) || el.closest('.talk-list>a[href],.app-title') || [...r.addedNodes,...r.removedNodes].some(n=>n.nodeType===1 && (n.matches('.talk-list,.app-title')||n.querySelector('.talk-list,.app-title,.talk-item')))))return true;return el?.closest('#nsk-head,.user-card,.head-container,.post-list-item,.nsk-content-meta-info')||[...r.addedNodes,...r.removedNodes].some(n=>n.nodeType===1&&(n.matches?.('#nsk-head,#nsk-frame,.flow-user-level,.hover-user-card,.head-container,.post-list-item,.content-item')||n.querySelector?.(selector)));}))schedule();});
  function reset(){
   epoch++;enabled=false;account=null;route='';readAgain=false;revision=-1;entries=new Map();ready=false;loadError=false;readJob?.cancel();readJob=null;observer.disconnect();
   for (const copy of doc.querySelectorAll('.flow-message-dialog-background .flow-ut-inline')) copy.remove();

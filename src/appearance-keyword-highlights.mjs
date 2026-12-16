@@ -35,7 +35,7 @@ export function appearanceKeywordHighlights(doc,{api,accountOf,topLevel=true,rep
   clearTitles();const custom=[...buckets.keys()].filter(t=>t.startsWith('#'));if(custom.length){customStyle=node('style');customStyle.dataset.flowOwned='';customStyle.textContent=custom.map(t=>`::highlight(${highlightName(t)}){background-color:${t};color:${khColorInk(t)}}`).join('');doc.head.append(customStyle);}
   for(const [t,ranges]of buckets)if(ranges.length){const name=highlightName(t);registered.add(name);win.CSS.highlights.set(name,new win.Highlight(...ranges));}
  }
- function observe(){observer.disconnect();const host=doc.querySelector('#nsk-body-left');if(host&&topLevel)observer.observe(host,{childList:true,subtree:true,characterData:true});}
+ function observe(){observer.disconnect();const host=doc.querySelector('#nsk-body-left');if(host&&topLevel&&lfListPath(win.location.href))observer.observe(host,{childList:true,subtree:true,characterData:true});}
  async function reload(){
   if(!live())return;readFailed=false;const token=epoch,owner=account,job=++request;
   try{const next=await api({type:'keyword-highlights:get',account:owner});if(!live(token,owner)||job!==request||state&&next.revision<state.revision)return;state=next;ready=true;error();render();paint();scheduleExpiry();paletteUI.refresh();changed();}

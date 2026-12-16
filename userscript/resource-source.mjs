@@ -4,13 +4,12 @@ import {createHash} from 'node:crypto';
 import {parse} from '@babel/parser';
 import prettier from 'prettier';
 import {buildUserscript} from './build.mjs';
-import {greasyForkNotice,mountGreasyForkNotice,startGreasyForkNotice} from './greasyfork-notice.mjs';
 
 const root=new URL('../',import.meta.url);
 const cssNames=['appearanceCSS','settingsCSS','connectCSS','nqCSS'];
 const nativeNames=['message-composer-native.js','platform-stickers-native.js'];
 const hash=value=>createHash('sha256').update(value).digest('hex');
-const format=value=>prettier.format(value,{parser:'babel',printWidth:120,useTabs:true});
+const format=value=>prettier.format(value,{parser:'babel',printWidth:180,useTabs:true});
 const nativeCode=value=>'"("+(function(){\n'+value+'\n}).toString()+")();"';
 function walk(value,visit){
  if(!value||typeof value!=='object')return;
@@ -59,7 +58,7 @@ export function loadGreasyForkResources(read,names,counts,deferred=false){
  return {css,get emojis(){return catalog().emojis;},get images(){return catalog().images;}};
 }
 
-export async function buildGreasyFork(files,{resourceBase,local=false,maintenanceNotice=true}={}){
+export async function buildResourceSource(files,{resourceBase,local=false}={}){
  const base=new URL(resourceBase);
  assert(!base.username&&!base.password&&!base.search&&!base.hash&&base.pathname.endsWith('/'),'Invalid resource base');
  assert(base.protocol==='https:'||(local&&base.protocol==='http:'&&base.hostname==='127.0.0.1'),'HTTPS resource base required');
@@ -133,20 +132,8 @@ export async function buildGreasyFork(files,{resourceBase,local=false,maintenanc
  const inject='const flowEmojiJSON=JSON.stringify(flowResources.emojis);\nfor(const script of build.nativeScripts){if('+JSON.stringify(nativeNames)+'.includes(script.name))script.code="(()=>{const FlowGreasyForkEmoji="+flowEmojiJSON+";\\n"+script.code+"\\n})();";}\n';
  edits.push({start:end,end,text:inject});
  let output=replace(source,edits);
- if(maintenanceNotice){
-  let launch;
-  walk(parse(output),node=>{
-   if(node.type==='ExpressionStatement'&&node.expression.type==='AwaitExpression'&&node.expression.argument.callee?.object?.name==='adapter'&&node.expression.argument.callee?.property?.name==='startUserscript')launch=node;
-  });
-  assert(launch,'Expected userscript startup');
-  const info='{isIncognito:!!GM_info.isIncognito,updateURL:GM_info.scriptUpdateURL||GM_info.script?.updateURL,downloadURL:GM_info.script?.downloadURL}';
-  const data=JSON.stringify(greasyForkNotice);
-  const call='('+startGreasyForkNotice.toString()+')(window,{getValue:GM_getValue,setValue:GM_setValue,info:'+info+'},'+data+','+mountGreasyForkNotice.toString()+');';
-  output=replace(output,[{start:launch.start,end:launch.end,text:'if('+output.slice(launch.expression.start,launch.expression.end)+'){'+call+'}'}]);
- }
  const header=['// @homepageURL https://github.com/undcc/NodeSeek-Flow','// @supportURL https://github.com/undcc/NodeSeek-Flow/issues',...libraries.map(library=>'// @resource '+library.resourceName+' '+library.url),...assets.map(asset=>'// @resource '+asset.name+' '+asset.url),'// @grant GM_getResourceText'].join('\n');
  output=output.replace('// ==/UserScript==',header+'\n// ==/UserScript==');
  output=format(output);
- assert(Buffer.byteLength(output)<=2000000,'Greasy Fork candidate exceeds the 2 MB script limit');
  return {manifest:original.manifest,output,assets,libraries,counts,local,resourceBase:base.href,sha256:hash(output)};
 }

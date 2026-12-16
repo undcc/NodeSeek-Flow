@@ -1,5 +1,5 @@
 // All library operations stay in the isolated world; only selected text crosses to CM5.
-export function appearanceQuickPhrases(doc,{api,account,visible=n=>!!n?.getClientRects().length&&!n.closest('[hidden]'),uuid=()=>crypto.randomUUID()}){
+export function appearanceQuickPhrases(doc,{EditorObserver=doc.defaultView.MutationObserver,api,account,visible=n=>!!n?.getClientRects().length&&!n.closest('[hidden]'),uuid=()=>crypto.randomUUID()}){
  const w=doc.defaultView,mounts=new Map();
  let enabled=false,observer=null,frame=0,context='',target=null,popup=null,trigger=null,range=null;
  let state={revision:0,entries:[]},loaded=false,mode='list',editing=null,focusId=null,listScroll=0,busy=false,epoch=0,readVersion=0,keyboard=false,readError='';
@@ -136,6 +136,7 @@ export function appearanceQuickPhrases(doc,{api,account,visible=n=>!!n?.getClien
  }
  function unmount(a){if(target===a)reset();a.button.remove();a.input.removeEventListener('input',a.onInput);mounts.delete(a.root);}
  function reconcile(){
+  if(frame){w.cancelAnimationFrame(frame);frame=0;}
   if(!enabled||w.document!==doc)return;const next=contextNow();if(context!==next){reset();context=next;}
   const found=new Map(),path=w.location.pathname;
   if(signedIn()&&/^\/(?:new-discussion|post-\d+-\d+)\/?$/.test(path)){
@@ -166,7 +167,7 @@ export function appearanceQuickPhrases(doc,{api,account,visible=n=>!!n?.getClien
   const active=!!value&&/^\/(?:new-discussion|post-\d+-\d+|notification)\/?$/.test(w.location.pathname);if(active===enabled){if(active)reconcile();return;}
   enabled=active;
   if(!active){reset();for(const a of [...mounts.values()])unmount(a);observer?.disconnect();observer=null;if(frame)w.cancelAnimationFrame(frame);frame=0;doc.removeEventListener('pointerdown',outside,true);doc.removeEventListener('keydown',key,true);doc.removeEventListener('focusin',focus);w.removeEventListener('scroll',position,true);w.removeEventListener('resize',position);w.removeEventListener('hashchange',schedule);w.removeEventListener('popstate',schedule);w.visualViewport?.removeEventListener('resize',position);w.visualViewport?.removeEventListener('scroll',position);return;}
-  context=contextNow();observer=new w.MutationObserver(records=>{if(records.some(r=>!r.target.closest?.('.flow-qp-popover,.flow-qp-trigger,.CodeMirror')))schedule();});
+  context=contextNow();observer=new EditorObserver(records=>{if(records.some(r=>!r.target.closest?.('.flow-qp-popover,.flow-qp-trigger,.CodeMirror')))schedule();});
   observer.observe(doc,{subtree:true,childList:true,attributes:true,attributeFilter:['class','style','hidden','data-flow-compose-view','href']});
   doc.addEventListener('pointerdown',outside,true);doc.addEventListener('keydown',key,true);doc.addEventListener('focusin',focus);w.addEventListener('scroll',position,true);w.addEventListener('resize',position);w.addEventListener('hashchange',schedule);w.addEventListener('popstate',schedule);w.visualViewport?.addEventListener('resize',position);w.visualViewport?.addEventListener('scroll',position);reconcile();
  }

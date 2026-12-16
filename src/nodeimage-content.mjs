@@ -1,7 +1,7 @@
 import {tagUserId} from './user-tags-core.mjs';
 import {helperImageState,helperImageUploads} from './nodeimage-helper.mjs';
 // Files come from a trusted pick/paste/drop or an explicitly confirmed local image export.
-export function nodeImageEditors(doc,{account,api,externalOnly=()=>false,trusted=e=>e.isTrusted}){
+export function nodeImageEditors(doc,{EditorObserver=doc.defaultView.MutationObserver,account,api,externalOnly=()=>false,trusted=e=>e.isTrusted}){
  const w=doc.defaultView, entries=new Map(), statusRows=new Map(), pickText='选择、粘贴或拖入图片';
  const helperUploads=helperImageUploads(doc);
  const markers='#nodeimage-toolbar-container,.nodeimage-toolbar-container,#nodeimage-status,.nodeimage-login-btn';
@@ -23,7 +23,7 @@ export function nodeImageEditors(doc,{account,api,externalOnly=()=>false,trusted
    if(root.matches('.message-input')&&input.tagName==='TEXTAREA'&&!externalOnly())return null;
    return {unknown:true};
  }
- const cmCmd=(n,op,id,value)=>!n.dispatchEvent(new w.CustomEvent('flow-ni-range',{bubbles:true,cancelable:true,detail:JSON.stringify({op,id,[op==='helper-drop'?'bytes':'url']:value})}));
+ const cmCmd=(n,op,id,value)=>!n.dispatchEvent(new w.CustomEvent('flow-ni-range',{bubbles:true,cancelable:true,detail:JSON.stringify({op,id,...(op==='helper-drop'&&value&&typeof value==='object'?value:{[op==='helper-drop'?'bytes':'url']:value})})}));
  const el=(tag,cls,text)=>{const n=doc.createElement(tag);n.className=cls;if(text)n.textContent=text;return n;};
  function parkStatus(root,slot){
    const footers=root.matches('.message-input')?[...root.children].filter(n=>n.matches('div:not([data-flow-owned])')&&n.querySelector(':scope>button.btn')):[];
@@ -157,18 +157,18 @@ export function nodeImageEditors(doc,{account,api,externalOnly=()=>false,trusted
  function generatedEntry(p){if(!p)return null;return [...entries.values()].find(a=>a.generated===p);}
  function generatedValid(p,unchanged=true){
    const a=generatedEntry(p);if(!a||!(p.helper?currentEditor(a,p)&&helper(a.root,a.input)?.btn===p.helper:valid(a,p))||p.account!==account()||(p.available&&!p.available()))return false;
-   if(!unchanged)return true;
+   if(!unchanged||p.assetOnly&&!p.helper)return true;
    return a.input.tagName==='TEXTAREA'?a.rev===p.rev&&a.input.value===p.original:cmCmd(a.input,'check',p.id);
  }
  function releaseGenerated(p){const a=generatedEntry(p);p?.helperJob?.cancel();if(a){progress(a,false);if(a.input.matches('.CodeMirror'))cmCmd(a.input,'forget',p.id);a.generated=null;}}
- function prepareGenerated(input){
+ function prepareGenerated(input,{assetOnly=false}={}){
    refresh();const a=[...entries.values()].find(a=>a.input===input);
    if(!a)return {state:externalOnly()||doc.querySelector(markers)?'helper':'unavailable'};
    const h=helper(a.root,a.input);
    if(h?.unknown||(!h&&externalOnly())||(h&&(!w.DataTransfer||!w.DragEvent)))return {state:'helper'};
    if(a.pending||a.busy||a.generated?.busy||helperUploads.busy(input)||(h&&helperImageState(a.root)==='busy'))return {state:'busy'};
    releaseGenerated(a.generated);
-   const p={id:crypto.randomUUID(),account:account(),ctx:context(a),rev:a.rev,original:input.tagName==='TEXTAREA'?input.value:undefined,start:input.selectionStart,end:input.selectionEnd,helper:h?.btn};
+   const p={assetOnly,id:crypto.randomUUID(),account:account(),ctx:context(a),rev:a.rev,original:input.tagName==='TEXTAREA'?input.value:undefined,start:input.selectionStart,end:input.selectionEnd,helper:h?.btn};
    if(input.matches('.CodeMirror')&&!cmCmd(input,'remember',p.id))return {state:'unavailable'};
    a.generated=p;return {state:'checking',handle:p};
  }
@@ -186,23 +186,24 @@ export function nodeImageEditors(doc,{account,api,externalOnly=()=>false,trusted
  }
  async function uploadGenerated(p,file,available=()=>true){
    if(!generatedValid(p)||p.busy||!available())throw Error('expired');
-   if(file?.type!=='image/png'||!file.size||file.size>8388608)throw Error('file');
+   if(!(p.assetOnly?['image/png','image/gif'].includes(file?.type):file?.type==='image/png')||!file.size||file.size>8388608)throw Error('file');
    p.available=available;
    p.busy=true;
    try{
      if(p.helper){
        const a=generatedEntry(p),state=helperImageState(a.root);
        if(state!=='ready')throw Error(state==='helper-authorization'?state:'helper-pending');
-       p.helperJob=helperUploads.start(a.input,file,{id:p.id,valid:()=>generatedValid(p),command:(op,url)=>cmCmd(a.input,op,p.id,url)});
+       p.helperJob=helperUploads.start(a.input,file,{id:p.id,valid:()=>generatedValid(p),insert:!p.assetOnly,command:(op,url)=>cmCmd(a.input,op,p.id,op==='helper-drop'&&p.assetOnly?{bytes:url,mime:file.type}:url)});
        const result=await p.helperJob.promise;releaseGenerated(p);return result;
      }
      if(await generatedStatus(p)!=='ready')throw Error('auth');
-     progress(generatedEntry(p),true);
+     if(!p.assetOnly)progress(generatedEntry(p),true);
      const bytes=await new Promise((yes,no)=>{const r=new w.FileReader();r.onerror=no;r.onload=()=>yes(r.result.split(',')[1]);r.readAsDataURL(file);});
      if(!generatedValid(p))throw Error('expired');
      const result=await api({type:'nodeimage:upload',account:p.account,id:p.id,bytes,size:file.size,mime:file.type});
      if(!generatedValid(p))throw Error('expired');
      if(typeof result?.url!=='string'||!/^https:\/\/[a-z0-9.-]+\//i.test(result.url)||/[\s<>()[\]\\]/.test(result.url))throw Error('no_link');
+     if(p.assetOnly){releaseGenerated(p);return {url:result.url};}
      const a=generatedEntry(p),n=a.input;
      if(n.tagName==='TEXTAREA'){n.setRangeText('![]('+result.url+')',p.start,p.end,'end');n.dispatchEvent(new w.Event('input',{bubbles:true}));}
      else if(!cmCmd(n,'insert',p.id,result.url))throw Error('expired');
@@ -270,7 +271,7 @@ export function nodeImageEditors(doc,{account,api,externalOnly=()=>false,trusted
    for(const root of statusRows.keys())if(!keepStatus.has(root))releaseStatus(root);
  }
  function schedule(){if(active&&!raf)raf=(w.requestAnimationFrame?.bind(w)||w.setTimeout.bind(w))(()=>{raf=0;refresh();});}
- const observer=new w.MutationObserver(records=>{if(records.some(r=>!r.target.closest?.('.flow-ni-strip,.flow-ni-header-status,.flow-ni-inline-progress,.CodeMirror-lines')&&
+ const observer=new EditorObserver(records=>{if(records.some(r=>!r.target.closest?.('.flow-ni-strip,.flow-ni-header-status,.flow-ni-inline-progress,.CodeMirror-lines')&&
     (r.type==='childList'||r.target.closest?.('.md-editor,.message-input,.nsk-notification')||r.target===doc.documentElement)))schedule();});
  function invalidate(){version++;for(const a of entries.values())if(a.pending)clear(a);schedule();}
  function click(e){if(e.target.closest?.('.comment-menu [data-flow-action="回复"],.comment-menu [data-flow-action="引用"],.flow-dock-cancel,[data-flow-discussion-action="reply"],[data-flow-discussion-action="quote"]'))invalidate();}

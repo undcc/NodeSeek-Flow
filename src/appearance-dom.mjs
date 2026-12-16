@@ -7,6 +7,103 @@ import {replyDock} from './appearance-reply-dock.mjs';
 import {quickNavigation} from './quick-navigation.mjs';
 import {contentDisclosure} from './appearance-disclosure.mjs';
 import {appearanceParsed,appearanceNavigation} from './appearance-startup.mjs';
+import {terminalMeasureFilter,terminalPageObserver} from './terminal-measure.mjs';
+
+export function appearancePageChanged(records){
+  return records.some(r=>{
+    const el=r.target.nodeType===1?r.target:r.target.parentElement;
+    if(el?.closest('.flow-discussion-heading-tools[data-flow-owned],.flow-discussion-toolbar,.flow-discussion-list,.flow-discussion-more,.search-overlay,.post-content,.flow-content-toggle,.flow-stat-display,.flow-account-cache,.flow-attendance,.flow-user-level,.flow-hot-ranking,.flow-recent-card,.flow-recent-dialog,.flow-browsing-time,.flow-bt-tooltip,[data-flow-rulings],[data-flow-user-tags],[data-flow-list-filters],[data-flow-share],.md-editor,.CodeMirror,.cm-editor,textarea,[contenteditable]'))return false;
+    // Comment anchors only mark where the original rows belong.
+    if(r.type==='childList'&&el?.localName==='ul'&&el.classList.contains('comments')&&
+       [...r.addedNodes,...r.removedNodes].every(n=>n.nodeType===8))return false;
+    return el?.closest('#nsk-head,#nsk-frame,#nsk-body')||
+      [...r.addedNodes].some(n=>n.nodeType===1&&(n.matches('#nsk-frame,#nsk-body')||n.querySelector('#nsk-frame,#nsk-body')));
+  });
+}
+
+// Report output cannot change editor controls. Keep mixed batches and editor remounts.
+export function editorObserver(doc,Observer){
+  if(!/^\/post-\d+-\d+\/?$/.test(doc.location.pathname))return Observer;
+  const ignored=new WeakSet();
+  const editor='#editor,.md-editor,.message-input,.markHtml-wrapper,[contenteditable]';
+  const controls=editor+',#nodeimage-toolbar-container,.nodeimage-toolbar-container,#nodeimage-status,.nodeimage-login-btn';
+  function relevant(record){
+    if(ignored.has(record))return false;
+    const node=record.target;
+    if(!node.closest?.('.nsk-magic-tabs,.terminal-container,.flow-nq-terminal,pre>code.language-ansi')||
+       !node.closest('.post-content,.flow-discussion-context-body')||node.closest(editor))return true;
+    if(record.type==='childList'){
+      for(const nodes of [record.addedNodes,record.removedNodes])for(const child of nodes){
+        if(child.nodeType===1&&(child.matches(controls)||child.querySelector(controls)))return true;
+      }
+    }else if(node.matches(controls)||node.querySelector(controls))return true;
+    ignored.add(record);
+    return false;
+  }
+  return class EditorObserver extends Observer{
+    constructor(notify){super(records=>{if(records.some(relevant))notify(records);});}
+  };
+}
+
+// Each client watches one page subtree with its own attribute and text filters.
+export function pageObserver(doc){
+  const win=doc.defaultView,clients=new Map();
+  let queued=false,watch;
+  function collect(records){
+    if(!records.length)return;
+    const measuring=terminalMeasureFilter();
+    for(const r of records){
+      if(measuring(r))continue;
+      for(const c of clients.values()){
+        if((r.type==='attributes'&&!c.keys.includes(r.attributeName))||(r.type==='characterData'&&!c.text))continue;
+        if(c.target===doc||c.target.contains(r.target))c.pending.push(r);
+      }
+    }
+  }
+  function deliver(records){
+    if(win.document!==doc){clients.clear();source.disconnect();return;}
+    collect(records);
+    for(const [client,c] of [...clients]){
+      if(win.document!==doc)break;
+      if(clients.get(client)!==c||!c.pending.length)continue;
+      const batch=c.pending;c.pending=[];
+      try{client.notify(batch);}catch(error){
+        if(win.reportError)win.reportError(error);
+        else win.queueMicrotask(()=>{throw error;});
+      }
+    }
+  }
+  const source=terminalPageObserver(win,deliver);
+  function configure(){
+    if(!clients.size){source.disconnect();watch=null;return;}
+    const attributes=new Set();
+    let characterData=false;
+    for(const c of clients.values()){
+      for(const key of c.keys)attributes.add(key);
+      characterData ||= c.text;
+    }
+    if(watch&&watch.characterData===characterData&&watch.attributeFilter.length===attributes.size&&watch.attributeFilter.every(k=>attributes.has(k)))return;
+    watch={subtree:true,childList:true,characterData,attributes:true,attributeFilter:[...attributes]};
+    source.observe(doc,watch);
+  }
+  return class PageObserver{
+    constructor(notify){this.notify=notify;}
+    observe(target,{attributeFilter,characterData=false}){
+      const old=clients.get(this);
+      if(old?.target===target&&old.text===characterData&&old.keys.length===attributeFilter.length&&old.keys.every((k,i)=>k===attributeFilter[i]))return;
+      // A new subscription must not receive changes queued before it was attached.
+      const records=source.takeRecords();
+      if(records.length){
+        collect(records);
+        if(!queued){queued=true;win.queueMicrotask(()=>{queued=false;deliver([]);});}
+      }
+      clients.set(this,{target,keys:attributeFilter,text:characterData,pending:old?.pending||[]});
+      configure();
+    }
+    disconnect(){if(clients.delete(this))configure();}
+  };
+}
+
 // Move nodes without cloning to preserve native events and permissions.
 export const COMMUNITY_SERVICES = Object.freeze([
   {url:'https://seek.li/',name:'Seek.li',description:'社区邮箱',glyph:'mail',tone:'orange'},
@@ -27,11 +124,11 @@ export function flowIcon(doc,name){
   const svg=doc.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.7');svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');svg.setAttribute('aria-hidden','true');
   const path=doc.createElementNS(svg.namespaceURI,'path');path.setAttribute('d',paths[name]||paths.sliders);svg.append(path);return svg;
 }
-export function appearanceDOM(doc,{quickNavigationOptions,navigation=appearanceNavigation(doc)}={}){
+export function appearanceDOM(doc,{PageObserver,quickNavigationOptions,navigation=appearanceNavigation(doc)}={}){
   let services=null,listCard=null,breadcrumb=null;
   const accountTools=new Set(),composeIcons=new Set(),accessible=new Map(),navHints=new Map();
   const notifications=notificationAppearance(doc),conversation=messageDialog(doc);
-  const disclosure=contentDisclosure(doc),tools=postTools(doc),dock=replyDock(doc),writing=editorLayout(doc),quickNav=quickNavigation(doc,quickNavigationOptions);
+  const disclosure=contentDisclosure(doc,PageObserver),tools=postTools(doc),dock=replyDock(doc),writing=editorLayout(doc),quickNav=quickNavigation(doc,quickNavigationOptions);
   const moves=new Map(),classes=new Map(),decorations=new Map(),stats=new Map(),pageLabels=new Set(),zeroCounts=new Set(),surfaces=new Set();
   function mark(node,name){if(!node||node.classList.contains(name))return;node.classList.add(name);if(!classes.has(node))classes.set(node,new Set());classes.get(node).add(name);}
   function move(node,parent,before=null){if(node.parentNode===parent)return;if(!moves.has(node)){const anchor=doc.createComment('NodeSeek Flow original position');node.before(anchor);moves.set(node,anchor);}parent.insertBefore(node,before);}
@@ -62,7 +159,7 @@ export function appearanceDOM(doc,{quickNavigationOptions,navigation=appearanceN
       let record=stats.get(link);
       if(!match){if(record)clearStat(link,record);continue;}
       if(!record){const display=owned('span','flow-stat-display'),label=doc.createElement('span'),value=doc.createElement('span');display.setAttribute('aria-hidden','true');value.className='flow-stat-value';display.append(label,value);link.append(display);link.classList.add('flow-stat-item');record={sources:new Set(),display,label,value};stats.set(link,record);}
-      for(const source of nodes.filter(n=>n.nodeType===1)){source.classList.add('flow-stat-source');record.sources.add(source);}
+      for(const source of nodes.filter(n=>n.nodeType===1)){source.classList.toggle('flow-stat-source',true);record.sources.add(source);}
       // Keep raw text and count spans in place, including NS notification markup.
       if(record.label.textContent!==match[1])record.label.textContent=match[1];
       const unread=match[1]==='通知'&&/^\d+\+?$/.test(match[2])&&parseInt(match[2],10)>0;
@@ -92,6 +189,12 @@ export function appearanceDOM(doc,{quickNavigationOptions,navigation=appearanceN
   function syncComments(){
     const onPost=/^\/post-\d+-\d+\/?$/.test(doc.location.pathname);
     for(const group of doc.querySelectorAll('.comment-container')){
+      // Match pager wrappers once per sync, outside terminal layout and glyph measurement.
+      for(const holder of group.children){
+        if(holder.localName!=='div')continue;
+        if(onPost&&[...holder.children].some(child=>child.classList.contains('nsk-pager')))mark(holder,'flow-comment-pager-holder');
+        else if(classes.get(holder)?.has('flow-comment-pager-holder'))holder.classList.remove('flow-comment-pager-holder');
+      }
       const list=group.querySelector('.comments');
       // Only hide an explicitly empty native list; loading/unknown markup stays visible.
       group.classList.toggle('flow-empty-comments',onPost&&!!list&&!list.querySelector('.content-item')&&!list.textContent.trim());
@@ -107,7 +210,7 @@ export function appearanceDOM(doc,{quickNavigationOptions,navigation=appearanceN
         const label=item.getAttribute('title')||'',count=item.querySelector('span')?.textContent.trim()||'';
         const known=/^(点赞|加鸡腿|反对|引用)(?:（模拟）)?$/.test(label);
         const secondary=known&&!(/^[\d,]+$/.test(count)&&Number(count.replaceAll(',',''))>0);
-        if(secondary)mark(item,'flow-secondary-action');else item.classList.remove('flow-secondary-action');
+        if(secondary)mark(item,'flow-secondary-action');else item.classList.toggle('flow-secondary-action',false);
 
 
       }
@@ -213,7 +316,7 @@ export function appearanceDOM(doc,{quickNavigationOptions,navigation=appearanceN
     const managed='.flow-list-card,.post-list,.nsk-post-wrapper,.nsk-post,.comment-container,#editor,.md-editor,#login-panel,.nsk-panel,.flow-categories,.flow-services';
     const wanted=new Set();
     const covered=/^\/(?:progress|credit|stardust\/list)\/?$/.test(doc.location.pathname);
-    for(const node of covered?[]:doc.querySelectorAll('#nsk-body-left>div,#nsk-body-left>section,#nsk-body-left>article,#nsk-body-left>form')){
+    for(const node of covered?[]:doc.querySelectorAll('#nsk-body-left>:is(div,section,article,form)')){
       if(node.matches(managed)||node.querySelector(managed)||node.hasAttribute('data-flow-owned'))continue;
       if(![...node.children].some(n=>!n.matches('script,style,template'))&&!node.textContent.trim())continue;
       wanted.add(node);
@@ -303,6 +406,15 @@ export function appearanceDOM(doc,{quickNavigationOptions,navigation=appearanceN
   return {sync,prime,reset};
 }
 
+function releaseFlowModalScope({currentTarget:dialog}) {
+  if (dialog.open) return;
+  dialog.removeEventListener('close', releaseFlowModalScope);
+  const doc = dialog.ownerDocument;
+  if (!doc.querySelector('body > dialog[open][data-flow-scroll-lock]')) {
+    doc.documentElement.removeAttribute('data-flow-modal');
+  }
+}
+
 export function showFlowScrollLockedDialog(dialog) {
   const doc = dialog.ownerDocument;
   const win = doc.defaultView;
@@ -319,4 +431,7 @@ export function showFlowScrollLockedDialog(dialog) {
   dialog.setAttribute('data-flow-scroll-lock', '');
   dialog.toggleAttribute('data-flow-reserve-gutter', Boolean(inherited) || reserve);
   dialog.showModal();
+  // Keep root relational selectors inactive while the document has no modal.
+  root.setAttribute('data-flow-modal', '');
+  dialog.addEventListener('close', releaseFlowModalScope);
 }

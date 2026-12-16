@@ -1,8 +1,8 @@
 import {readFile,writeFile,copyFile,mkdir} from 'node:fs/promises';
 export async function nqAssets(root,dist=new URL('dist/',root)){
  const src=new URL('src/',root);
- const read=n=>readFile(new URL(n,src),'utf8'),plain=s=>s.replace(/^export /gm,'');await mkdir(dist,{recursive:true});
- const core=plain(await read('nq-core.mjs')),ui=plain(await read('appearance-nq.mjs')),preview=plain(await read('nq-preview.mjs')),access=plain(await read('tq-access-client.mjs'));
+ const read=n=>readFile(new URL(n,src),'utf8'),plain=s=>s.replace(/^import .*;\n/gm,'').replace(/^export /gm,'');await mkdir(dist,{recursive:true});
+ const core=plain(await read('nq-core.mjs')),ui=plain(await read('appearance-nq.mjs')),preview=plain(await read('terminal-measure.mjs'))+'\n'+plain(await read('nq-preview.mjs')),access=plain(await read('tq-access-client.mjs'));
  const css=await read('appearance-nq.css'),xtermCSS=(await readFile(new URL('node_modules/@xterm/xterm/css/xterm.css',root),'utf8')).replace(/\/\*[\s\S]*?\*\//g,comment=>/@license|copyright/i.test(comment)?comment:'').replace(/^[\t ]+$/gm,'');
  // Prefix selector lists, leaving declaration values, comments and keyframes intact.
  const scoped=xtermCSS.replace(/([^{}]+)\{/g,(full,selectors)=>{

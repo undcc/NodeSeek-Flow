@@ -13,7 +13,7 @@ html[data-flow-style] .flow-platform-grid button:hover{background:var(--flow-sof
 html[data-flow-style] :is(.flow-platform-grid,.flow-compose-sticker-grid) img.flow-platform-emoji{width:30px;height:30px;max-width:30px;object-fit:contain}
 html[data-flow-style] :is(.post-content,.markHtml-wrapper,.message-content,.flow-compose-preview) img.flow-platform-emoji{display:inline-block;width:28px;height:28px;max-width:28px;object-fit:contain;vertical-align:middle;margin:0 2px;background:transparent;border:0;border-radius:0;box-shadow:none}
 html[data-flow-style] :is(.md-editor .expression .exp-item,.flow-platform-category,.flow-platform-grid button):focus-visible{outline:2px solid var(--flow-text);outline-offset:2px}
-html[data-flow-style] #nsk-frame .nsk-notification .message-input .flow-compose-expressions button{min-width:44px;min-height:44px;border-radius:6px;transform:none}
+html[data-flow-style] #nsk-frame .nsk-notification .message-input .flow-compose-expressions>button{min-width:44px;min-height:44px;border-radius:6px;transform:none}
 html[data-flow-style] #nsk-frame .nsk-notification .message-input .flow-compose-stickers{scrollbar-gutter:stable}
 html[data-flow-style] dialog .message-input .flow-compose-stickers{position:absolute;bottom:calc(100% + 4px);left:0;right:0;z-index:2;background:var(--flow-surface);max-height:min(320px,42vh)}
 html[data-flow-style] #nsk-frame .nsk-notification .message-input .flow-compose-sticker-grid img.flow-platform-emoji{width:30px;height:30px;max-width:30px;object-fit:contain}

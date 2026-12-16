@@ -3,7 +3,7 @@ import {createHash} from 'node:crypto';
 import {gzipSync} from 'node:zlib';
 import {parse} from '@babel/parser';
 import {transform,version as esbuildVersion} from 'esbuild';
-import {buildGreasyFork} from './greasyfork.mjs';
+import {buildResourceSource} from './resource-source.mjs';
 
 const hash=value=>createHash('sha256').update(value).digest('hex');
 export const githubReleaseBase='https://raw.githubusercontent.com/undcc/NodeSeek-Flow/userscript-dist/';
@@ -61,7 +61,7 @@ export async function minifyUserscript(source,{sourceMaps=false}={}){
 
 export async function buildGitHubUserscript(files,{sourceMaps=false,local=false,resourceBase=githubReleaseBase+'assets/'}={}){
  assert(local||resourceBase===githubReleaseBase+'assets/','Invalid release resource base');
- const readable=await buildGreasyFork(files,{local,resourceBase,maintenanceNotice:false});
+ const readable=await buildResourceSource(files,{local,resourceBase});
  const packed=await packResources(readable,{sourceMaps});
  if(!local)packed.output=packed.output.replace('// ==/UserScript==','// @downloadURL '+githubReleaseBase+'NodeSeek-Flow.min.user.js\n// @updateURL '+githubReleaseBase+'NodeSeek-Flow.min.meta.js\n// ==/UserScript==');
  const result=await minifyUserscript(packed.output,{sourceMaps});
@@ -133,15 +133,27 @@ async function packResources(readable,{sourceMaps}){
  });
  edits.push({start:spread.start,end:spread.end,text:fields.join(',')});
  edits.push({start:emojiDeclaration.start,end:emojiDeclaration.end,text:''},{start:emojiLoop.start,end:emojiLoop.end,text:''});
- const eager='globalThis.Terminal = FlowGreasyForkDeps.Terminal;';assert.equal(source.split(eager).length,2);const eagerAt=source.indexOf(eager);edits.push({start:eagerAt,end:eagerAt+eager.length,text:''});
+ const contentEdits=[];
+ const eager='globalThis.Terminal = FlowGreasyForkDeps.Terminal;';assert.equal(source.split(eager).length,2);const eagerAt=source.indexOf(eager);contentEdits.push({start:eagerAt,end:eagerAt+eager.length,text:''});
  let terminalLoader;visit(ast,node=>{if(node.type==='FunctionDeclaration'&&node.id.name==='nqTerminal')terminalLoader=node;});
  assert(terminalLoader,'Expected terminal loader');
- edits.push({start:terminalLoader.body.start+1,end:terminalLoader.body.end-1,text:'if(globalThis.Terminal)return Promise.resolve(globalThis.Terminal);return flowNqTerminalLoad??=FlowGreasyForkDeps.loadTerminal().then(value=>globalThis.Terminal=value).catch(()=>null);'});
+ contentEdits.push({start:terminalLoader.body.start+1,end:terminalLoader.body.end-1,text:'if(globalThis.Terminal)return Promise.resolve(globalThis.Terminal);return flowNqTerminalLoad??=FlowGreasyForkDeps.loadTerminal().then(value=>globalThis.Terminal=value).catch(()=>null);'});
 
- for(const key of ['settings','background']){
+ for(const key of ['settings','background','content']){
   const node=ret.argument.properties.find(node=>node.type==='ObjectMethod'&&node.key.name===key);assert(node,'Expected module entry');
   const params=node.params.map(node=>source.slice(node.start,node.end)).join(',');
-  const expression='(function('+deps.join(',')+'){return function('+params+')'+source.slice(node.body.start,node.body.end)+'})';
+  const {start,end}=node.body;
+  let body=source.slice(start,end);
+  // Apply nested transforms before replacing the whole method.
+  if(key==='content'){
+   let boundary=end;
+   for(const edit of contentEdits.sort((a,b)=>b.start-a.start)){
+    assert(edit.start>=start&&edit.end<=boundary,'Unexpected terminal transform');
+    body=body.slice(0,edit.start-start)+edit.text+body.slice(edit.end-start);
+    boundary=edit.start;
+   }
+  }
+  const expression='(function('+deps.join(',')+'){return function('+params+')'+body+'})';
   const name='flowModule'+key[0].toUpperCase()+key.slice(1);
   const result=await transform('"use strict";module.exports='+expression+';',{minify:true,treeShaking:false,target:'es2022',charset:'utf8',legalComments:'inline',sourcefile:name+'.js',sourcemap:sourceMaps?'external':false});
   assert.equal(result.warnings.length,0,'Unexpected module transform warning');
@@ -170,7 +182,7 @@ async function packResources(readable,{sourceMaps}){
  const anchor='async function flowStart() {\n\t"use strict";';assert.equal(source.split(anchor).length,2);
  source=source.replace(anchor,anchor+'\nconst flowPackedRead=await ('+decodeResources.toString()+')(GM_getResourceText,'+JSON.stringify(entries)+',[]);');
  const ready='const adapter =';assert.equal(source.split(ready).length,2);
- const groups={appearance:['appearanceCSS'],content:['appearanceCSS','flowEmojis','flowRE2'],background:['flowModuleBackground','flowEmojis','flowRE2'],settings:['settingsCSS','flowModuleSettings','flowEmojis','flowRE2'],connect:['connectCSS','flowEmojis'],nodeimage:['flowEmojis'],nq:['nqCSS','flowEmojis','flowRE2']};
+ const groups={appearance:['appearanceCSS'],content:['appearanceCSS','flowEmojis','flowRE2','flowModuleContent'],background:['flowModuleBackground','flowEmojis','flowRE2'],settings:['settingsCSS','flowModuleSettings','flowEmojis','flowRE2'],connect:['connectCSS','flowEmojis'],nodeimage:['flowEmojis'],nq:['nqCSS','flowEmojis','flowRE2']};
  source=source.replace(ready,'build.prepare=phase=>{const names=('+JSON.stringify(groups)+')[phase];if(!names)throw Error("Unknown userscript resource phase");return flowPackedRead.load(names);};\n'+ready);
  return {output:source,assets,maps};
 }

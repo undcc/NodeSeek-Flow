@@ -1,4 +1,4 @@
-importScripts('appearance-core.js','appearance-store.js','hot-ranking-client.js','user-level-cache.js','attendance-guard.js','account-card-cache.js','recent-history.js','browsing-time-worker.js','user-tags.js','nodeimage-worker.js','message-contacts-store.js','comment-bookmarks-store.js','affiliate-worker.js','quick-phrases-store.js','rulings-client.js','list-filters.js','keyword-highlights.js','preview-sender.js','nq-worker.js','configuration.js','search-records-worker.js','post-share-worker.js','value-rates-worker.js','update-notice-worker.js');
+importScripts('appearance-core.js','appearance-store.js','hot-ranking-client.js','user-level-cache.js','attendance-guard.js','account-card-cache.js','recent-history.js','browsing-time-worker.js','user-tags.js','nodeimage-worker.js','message-contacts-store.js','comment-bookmarks-store.js','affiliate-worker.js','quick-phrases-store.js','custom-stickers-store.js','rulings-client.js','list-filters.js','keyword-highlights.js','preview-sender.js','nq-worker.js','configuration.js','search-records-worker.js','post-share-worker.js','value-rates-worker.js','update-notice-worker.js');
 const updateNotices=updateNoticeService(chrome);
 const noticeError=error=>console.warn('Update notice:',error.message);
 chrome.runtime.onInstalled.addListener(details=>{void updateNotices.installed(details).catch(noticeError);});
@@ -7,7 +7,8 @@ void updateNotices.restoreIcon().catch(noticeError);
 const valueRates=RELEASE_CAPABILITIES.valueCalculator?valueRatesService({local:chrome.storage.local,session:chrome.storage.session}):null;
 const configuration=configurationStore(chrome.storage.local);
 const backupBodies=bookmarkSnapshotDB(indexedDB);
-const backup=fullBackupStore({storage:chrome.storage.local,configuration,bodies:backupBodies,journal:backupJournalDB(indexedDB),search:backupSearchAdapter(chrome)});
+const privateMessages=createMessageArchiveStore(createMessageArchiveDB(indexedDB));
+const backup=fullBackupStore({storage:chrome.storage.local,configuration,bodies:backupBodies,archives:privateMessages,journal:backupJournalDB(indexedDB),search:backupSearchAdapter(chrome)});
 void backup.recover().catch(()=>{});
 const backupFailure=error=>({ok:false,error:error.message,...(error.code==='backup_generation_stale'?{code:error.code}:{})});
 const previewSender=(sender,account)=>resolvePreviewSender(sender,chrome.runtime.id,account,(...args)=>chrome.tabs.sendMessage(...args));
@@ -17,6 +18,7 @@ const shareAssets=RELEASE_CAPABILITIES.postShare?postShareAssetService(chrome.ru
 const listFilters=listFiltersStore(chrome.storage.local);
 const keywordHighlights=keywordHighlightsStore(chrome.storage.local);
 async function confirmFilterAccount(sender,account){const options={frameId:sender.frameId};if(sender.documentId)options.documentId=sender.documentId;const result=await chrome.tabs.sendMessage(sender.tab.id,{type:'list-filters:confirm-account',account},options);return result?.confirmed===true;}
+const customStickers=customStickersStore(chrome.storage.local);
 const quickPhrases=quickPhrasesStore(chrome.storage.local);
 const affiliateService=affiliateBackground(chrome);
 const firstHints=firstActionHintsStore(chrome.storage.local);
@@ -97,6 +99,13 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
   if(message?.type?.startsWith('keyword-highlights:')){
     previewSender(sender,message.account).then(async current=>{const scope=await listFiltersScope(current,chrome.runtime.id,message.account,confirmFilterAccount,confirmTagPreview);if(!scope)throw Error('highlights_sender');return backup.run(()=>keywordHighlights.dispatch(message.type.slice('keyword-highlights:'.length),scope,message,()=>confirmFilterAccount(current,message.account)));}).then(data=>respond({ok:true,data}),error=>respond({ok:false,error:error.message}));return true;
   }
+  if(message?.type?.startsWith('custom-stickers:')){
+    previewSender(sender,message.account).then(async source=>{
+      const scope=await listFiltersScope(source,chrome.runtime.id,message.account,confirmFilterAccount,confirmTagPreview);
+      if(!scope)throw Error('stickers_scope');
+      return backup.run(async()=>{if(message.type!=='custom-stickers:get')await backup.requireGeneration(message);return customStickers.dispatch(message.type.slice('custom-stickers:'.length),scope,message,()=>confirmFilterAccount(source,message.account));});
+    }).then(data=>respond({ok:true,data}),error=>respond(backupFailure(error)));return true;
+  }
   if(message?.type?.startsWith('quick-phrases:')){
     previewSender(sender,message.account).then(async current=>{
       if(!quickPhrasesSender(current,chrome.runtime.id)||(current.frameId>0&&!await userTagsScope(current,chrome.runtime.id,message.account,confirmTagPreview)))throw Error('phrases_sender');
@@ -110,6 +119,23 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
     if (!scope) {respond({ok:false,error:'联系人账号不可用'});return;}
     backup.run(async()=>{if(message.type!=='message-contacts:get')await backup.requireGeneration(message);return contactIndex.dispatch(message.type.split(':')[1],scope,message);}).then(data=>respond({ok:true,data}),err=>respond(backupFailure(err)));
     return true;
+  }
+  if(message?.type?.startsWith('message-archive:')){
+    const scope=messageContactScope(sender,chrome.runtime.id,message.account);
+    if(!scope){respond({ok:false,error:'私信账号不可用'});return;}
+    if(message.type==='message-archive:cancel-search'){privateMessages.cancelSearch(scope,message.searchId);respond({ok:true,data:{}});return;}
+    if(message.type==='message-archive:release-search'){privateMessages.clearSearch(scope);respond({ok:true,data:{}});return;}
+    const op=message.type.slice('message-archive:'.length);
+    const job=op==='search'?privateMessages.reserveSearch(scope,message.searchId):null;
+    backup.run(async()=>{
+      if(job?.cancelled)return [];
+      const options={frameId:sender.frameId,...(sender.documentId?{documentId:sender.documentId}:{})};
+      const confirmed=await chrome.tabs.sendMessage(sender.tab.id,{type:'message-archive:confirm',account:message.account},options);
+      if(confirmed?.confirmed!==true)throw Error('私信账号已变化，请刷新页面');
+      if(op==='hint')return firstHints('recovery',scope);
+      if(!['get','detail','search','download-part'].includes(op))await backup.requireGeneration(message);
+      return privateMessages.dispatch(op,scope,message,job);
+    }).finally(()=>job?.release()).then(data=>respond({ok:true,data}),error=>respond(backupFailure(error)));return true;
   }
   if(['comment-bookmarks:get','comment-bookmarks:save','comment-bookmarks:remove','comment-bookmarks:detail','comment-bookmarks:hint'].includes(message?.type)){
     const op=message.type.slice('comment-bookmarks:'.length);

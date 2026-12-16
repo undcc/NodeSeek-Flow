@@ -42,6 +42,44 @@ html[data-flow-style]:is([data-flow-page=register],[data-flow-page=sms-login]) .
 /* The site's verification widget and invalid messages retain their own presentation. */
 html[data-flow-style]:is([data-flow-page=register],[data-flow-page=email-login]) :is(#register,.flow-fallback-surface) .pure-form>div:has(>iframe,input[name=cf-turnstile-response]){max-width:100%;overflow-x:auto}
 html[data-flow-style][data-flow-page=sms-login] #nsk-body-left>form>div{overflow-wrap:anywhere}
+
+/* Preserve the native controls and the brighter green hover state. */
+html[data-flow-style=dark][data-flow-page=register] body.dark-layout #register>.pure-form>button.btn[type=submit]:not(:hover){color:#fff}
+html[data-flow-style=dark][data-flow-page=register] #register .pure-form-message>a.invite-link{color:#82bff5}
+
+/* The directory uses inline colors on the panel and its heading. */
+html[data-flow-style=dark] #nsk-frame>.nsk-friends{
+ background-image:linear-gradient(19deg,rgba(255,248,191,.09),rgba(255,192,16,.3))!important;
+ color:#ddd;
+}
+html[data-flow-style=dark] #nsk-frame>.nsk-friends>h2{color:#ffe6a8!important}
+
+/* The draw page has its own header. Its calendar mounts beside the panel. */
+html[data-flow-style=dark] body>.sample-panel:has(>header .hero-div){
+ &>header{background-color:rgba(255,255,255,.045)}
+ &>header .hero-div{color:#94bfe6}
+ &>header nav a,&>header .intro,&>form legend{color:var(--flow-text)}
+ &>form,& .board{background-color:var(--flow-surface);color:var(--flow-text)}
+ &>form legend{border-color:var(--flow-line)}
+ &>form .mx-input{background-color:Field;color:FieldText}
+ &>form :is(.mx-icon-calendar,.mx-icon-clear){color:var(--flow-muted)}
+ &>form input:disabled{background-color:var(--flow-soft);color:var(--flow-muted)!important}
+ & .not-revealed{color:var(--flow-text)}
+ & .board h1{border-left-color:var(--flow-muted)}
+ & .board .head-info{background-color:rgba(255,217,0,.12);color:#ffe6a8}
+ & .board .draw-number{color:#ff8996}
+}
+html[data-flow-style=dark] body:has(>.sample-panel>form #post-id)>.mx-datepicker-popup{
+ background-color:var(--flow-surface);color:var(--flow-text);border-color:var(--flow-line);
+ & .mx-btn:not(:disabled,.disabled){color:inherit}
+ & .mx-btn:not(:disabled,.disabled):hover,& .cell.today,& .mx-time-item.active{color:#94bfe6}
+ & .mx-time{background-color:var(--flow-surface)}
+ & .mx-table-date .cell.not-current-month{color:var(--flow-muted)}
+ & :is(.cell,.mx-time-item):not(.disabled,.active):hover{background-color:var(--flow-soft);color:var(--flow-text)}
+ & .cell.active{background-color:#0c6dc0;color:white}
+ & :is(.cell,.mx-time-item).disabled{background-color:var(--flow-soft);color:var(--flow-muted)}
+}
+
 @media(max-width:600px){
  html[data-flow-style] .flow-fallback-surface,html[data-flow-style][data-flow-page=register] #register{padding:20px 16px}
  html[data-flow-style][data-flow-page=register] #register{margin-top:16px}

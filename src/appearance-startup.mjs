@@ -42,7 +42,9 @@ export function appearanceNavigation(doc){
       anchor=doc.createComment('NodeSeek Flow original position');nav.before(anchor);mark(nav,'flow-categories');
       const ul=nav.querySelector('ul');if(ul){all=doc.createElement('li');all.className='flow-all-category';all.dataset.flowOwned='';const a=doc.createElement('a');a.href='/';a.textContent='全部';all.append(a);ul.prepend(all);}
     }
-    if(!rail?.isConnected){rail=doc.createElement('aside');rail.className='flow-category-rail';rail.dataset.flowOwned='';rail.setAttribute('aria-label','分类导航');body.prepend(rail);}
+    if(!rail){rail=doc.createElement('aside');rail.className='flow-category-rail';rail.dataset.flowOwned='';rail.setAttribute('aria-label','分类导航');}
+    if(rail.parentElement!==body)body.prepend(rail);
+    mark(body,'flow-has-category-rail');
     if(nav.parentNode!==rail)rail.append(nav);
     for(const other of doc.querySelectorAll('#nsk-left-panel-container .category-list,#nsk-right-panel-container .category-list'))if(other!==nav)mark(other,'flow-duplicate-nav');
     if(!categoryPath){
@@ -99,5 +101,5 @@ export function appearanceBootstrap(win,storage){
   const paint=()=>{if(handed)return;paintAppearanceRoot(doc,settings,media.matches);appearanceHeaderShells(doc,!!settings);if(settings)navigation.sync();else navigation.reset();};
   const observer=new win.MutationObserver(paint);observer.observe(doc,{childList:true,subtree:true});doc.addEventListener('readystatechange',paint);paint();
   const ready=readAppearance(storage).then(value=>{settings=value;paint();return {settings:value};},error=>{settings=null;paint();return {error};});
-  return {get settings(){return settings;},ready,navigation,handoff(){handed=true;observer.disconnect();doc.removeEventListener('readystatechange',paint);}};
+  return {get settings(){return settings;},ready,navigation,cancel(){if(!handed){settings=null;paint();this.handoff();}},handoff(){handed=true;observer.disconnect();doc.removeEventListener('readystatechange',paint);}};
 }

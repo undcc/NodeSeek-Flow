@@ -17,7 +17,13 @@ let state=null,domainsDraft='',domainsBase='',page='',query='',busy=false,alive=
 let backupGeneration=api.storage.local.get('flowBackupGenerationV1').then(saved=>saved.flowBackupGenerationV1||'').catch(()=>null);
 const request=async message=>{if(message.type.startsWith('quick-phrases:')&&message.type!=='quick-phrases:get'){const generation=await (message.backupGeneration??backupGeneration);if(generation===null)throw Error('无法读取备份状态，请刷新页面');message={...message,backupGeneration:generation};}const reply=await api.runtime.sendMessage(message);if(!reply?.ok)throw Object.assign(Error(reply?.error||'未收到保存结果，请重新打开设置'),{code:reply?.code});return reply.data;};
 const updateNotice=updateNoticeUI(document,{request,version:productVersion,popupMode});
-const noticeReady=updateNotice.load();
+void updateNotice.load().then(()=>{
+ if(!alive||!state)return;
+ const placeholder=$('#app .header-actions > .version, #app .popup > header > .version');
+ if(!placeholder)return;
+ placeholder.outerHTML=updateNotice.header();
+ updateNotice.mount($('#app'));
+});
 const keywordColors=keywordPaletteUI(document,{request});
 let historyAdapter=searchRecordsAdapter(api),historyView=null;
 function mountHistory(){historyView?.dispose();historyView=null;const root=$('[data-search-records-settings]');if(root)historyView=searchRecordsViewMount(root,{adapter:historyAdapter,settings:true});}
@@ -194,7 +200,7 @@ function changed(changes,area){
 const media=window.matchMedia('(prefers-color-scheme:dark)'),themeChanged=()=>{if(state?.theme==='system')applyAppearance();};
 document.addEventListener('change',change);document.addEventListener('input',input);document.addEventListener('click',click);
 window.addEventListener('hashchange',navigate);media.addEventListener('change',themeChanged);api.storage.onChanged.addListener(changed);
-const ready=noticeReady.then(()=>alive?refresh():undefined).then(()=>{if(alive&&state&&!popupMode)focusField();});
+const ready=refresh().then(()=>{if(alive&&state&&!popupMode)focusField();});
 function dispose(){historyView?.dispose();updateNotice.dispose();keywordColors.dispose();tooltips.destroy();alive=false;readEpoch++;window.clearTimeout(refreshTimer);window.clearTimeout(feedbackTimer);disposeBackup();phrases.dispose();document.removeEventListener('change',change);document.removeEventListener('input',input);document.removeEventListener('click',click);window.removeEventListener('hashchange',navigate);window.removeEventListener('pagehide',leave);window.removeEventListener('pageshow',resume);media.removeEventListener('change',themeChanged);api.storage.onChanged.removeListener(changed);}
 // Cached documents retain their controls and drafts; only final navigation disposes them.
 const leave=event=>{if(!event.persisted)dispose();},resume=event=>{if(event.persisted&&alive)void refresh();};

@@ -21,7 +21,7 @@ for(const [size,file] of Object.entries(m.icons)){
   assert.equal(png.readUInt32BE(20),Number(size),`${file}: height`);
   assert.equal(png[25],6,`${file}: preserve RGBA transparency`);
 }
-assert.deepEqual(m.permissions,['storage','contextMenus','declarativeNetRequestWithHostAccess','scripting']);assert.deepEqual(m.host_permissions,['https://api.222556.xyz/*','https://api.nodeimage.com/*','https://www.nodeimage.com/*','https://nodequality.com/*','https://i.111666.best/*','https://111666.best/*']);assert(m.content_scripts[0].matches.every(s=>/^https:\/\/(www\.)?nodeseek\.com\/\*$/.test(s)));
+assert.deepEqual(m.permissions,['storage','unlimitedStorage','contextMenus','declarativeNetRequestWithHostAccess','scripting']);assert.deepEqual(m.host_permissions,['https://api.222556.xyz/*','https://api.nodeimage.com/*','https://www.nodeimage.com/*','https://nodequality.com/*','https://i.111666.best/*','https://111666.best/*']);assert(m.content_scripts[0].matches.every(s=>/^https:\/\/(www\.)?nodeseek\.com\/\*$/.test(s)));
 assert.deepEqual(m.content_scripts[0].js,['appearance-boot.js','content.js']);
 assert.deepEqual(m.web_accessible_resources,[{resources:['nq-xterm.js'],matches:['https://www.nodeseek.com/*','https://nodeseek.com/*']}]);
 assert.deepEqual(m.content_scripts[0].css,['appearance.css']);

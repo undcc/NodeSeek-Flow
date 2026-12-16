@@ -7,7 +7,7 @@ export function contactMatches(query, uid, name, tags, note) {
     || (note || '').toLowerCase().replace(/\s+/g, '').includes(term.replace(/\s+/g, ''));
 }
 
-export function messageContactTools(doc, {refresh, writeNote}) {
+export function messageContactTools(doc, {refresh, writeNote, focusResults}) {
   const make = (tag, cls, text) => {
     const el = doc.createElement(tag);
     el.className = cls; el.dataset.flowOwned = '';
@@ -28,18 +28,19 @@ export function messageContactTools(doc, {refresh, writeNote}) {
   const count = make('span','flow-pm-count'); count.setAttribute('role','status');
   field.append(flowIcon(doc,'search'),input,clear); search.append(field,count);
   const empty = make('div','flow-pm-empty');
-  empty.append(make('p','','没有找到联系人'),button('','查看全部会话',resetQuery));
+  empty.append(make('p','','没有找到匹配的会话或消息'),make('p','flow-pma-muted','可搜索已保存的私信正文、用户名、UID、标签或备注。'),button('','查看全部会话',resetQuery));
   input.addEventListener('input',refresh);
   input.addEventListener('keydown',e=>{if(e.key==='Escape' && !e.isComposing && input.value){e.preventDefault();resetQuery();}});
-  function resetQuery(){input.value='';refresh();input.focus({preventScroll:true});}
-  function listState(list, matches) {
+  function resetQuery(){input.value='';input.dispatchEvent(new doc.defaultView.Event('input',{bubbles:true}));if(!focusResults?.())input.focus({preventScroll:true});}
+  function listState(list, matches, messages=0, pending=false) {
     if (list.previousElementSibling !== search) list.before(search);
     if (list.nextElementSibling !== empty) list.after(empty);
     const query = input.value.trim();
     clear.hidden = !input.value;
-    const text = query && matches ? matches+' 个会话' : '';
+    const text = pending&&!matches?'搜索中…':matches+' 个会话'+(messages?' · '+messages+' 条消息':'');
     if (count.textContent !== text) count.textContent = text;
-    empty.hidden = !query || matches !== 0;
+    if(count.getAttribute('aria-busy')!==String(pending))count.setAttribute('aria-busy',String(pending));
+    empty.hidden = pending || !query || matches !== 0;
   }
   function clearList(){search.remove();empty.remove();}
 

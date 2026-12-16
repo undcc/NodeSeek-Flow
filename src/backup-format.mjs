@@ -1,11 +1,11 @@
-import {BACKUP_FILE_LIMIT} from './backup-limits.mjs';
+import {BACKUP_FILE_LIMIT,BACKUP_SET_LIMIT} from './backup-limits.mjs';
 import {configurationObject} from './configuration-rules.mjs';
 import {configurationDecode,configurationFile} from './configuration-backup.mjs';
 import {backupPersonalDecode} from './backup-personal.mjs';
 import {BACKUP_SEARCH_ORIGINS,backupSearchRecords} from './backup-search.mjs';
 import {checkedProductVersion} from './extension-version.mjs';
-export function backupJSON(text){
- if(typeof text!=='string'||new TextEncoder().encode(text).byteLength>BACKUP_FILE_LIMIT)throw Error('备份文件超过 64 MiB');
+export function backupJSON(text,transfer=false){
+ if(typeof text!=='string'||new TextEncoder().encode(text).byteLength>(transfer?BACKUP_SET_LIMIT:BACKUP_FILE_LIMIT))throw Error(transfer?'备份超过 256 MiB 分卷处理上限':'备份文件超过 64 MiB');
  let file;try{file=JSON.parse(text);}catch{throw Error('不是有效的 JSON 备份文件');}
  const stack=[[file,0]];let nodes=0;
  while(stack.length){const [v,d]=stack.pop();if(d>96||++nodes>4000000)throw Error('备份结构过大');if(v&&typeof v==='object')for(const [k,x]of Object.entries(v)){if(['__proto__','constructor','prototype'].includes(k))throw Error('备份包含不支持的字段');stack.push([x,d+1]);}}
@@ -25,4 +25,4 @@ export function backupDecode(file){
  if(configuration.nseAppearance.settings.recordRecentHistory===false&&Object.values(data.recentHistory.data.scopes).some(rows=>rows.length))throw Error('备份的最近查看开关与记录不一致，请保留原文件');
  return {configuration,data,search,legacy:structuredClone(file.legacy.records)};
 }
-export function backupEncode(file){const text=JSON.stringify(file);backupDecode(backupJSON(text));return text;}
+export function backupEncode(file){const text=JSON.stringify(file);backupDecode(backupJSON(text,true));return text;}

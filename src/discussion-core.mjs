@@ -104,23 +104,26 @@ export function discussionPage(doc,text,url,expected){
   for(const c of comments)if(!rows.some(n=>String(c.commentId)===n.dataset.commentId))throw discussionError('评论数据与正文不完整');
   const openingRow=route.page===1?parsed.querySelector('.nsk-post>.content-item[id="0"]'):null,openingData=p.comments.find(c=>c.floorIndex===0);
   const opening=openingRow&&discussionData(openingData)&&openingRow.dataset.commentId===String(openingData.commentId)&&openingRow.querySelector(':scope>.post-content')?openingRow:null;
-  return {page:p.postPage,pages:p.postPageCount,comments,rows,route,opening};
+  const openingMenu=opening&&openingData.poster.uid===p.op?.uid&&!comments.some(c=>c.commentId===openingData.commentId)
+    &&p.comments.filter(c=>c.floorIndex===0).length===1?openingData:null;
+  return {page:p.postPage,pages:p.postPageCount,comments,rows,route,opening,openingMenu};
 }
-export function discussionClone(doc,row,source){
-  return sanitizeDiscussionCopy(doc.importNode(row,true),source);
+export function discussionClone(doc,row,source,markdown=''){
+  const article=Array.from(row.children).find(n=>n.classList.contains('post-content'));
+  return sanitizeDiscussionCopy(importDiscussionReport(doc,row,article,markdown),source);
 }
 export function discussionCloneBody(doc,row,source,markdown=''){
   // A row can already own an entire reply tree. Import only its direct article.
   const body=Array.from(row.children).find(n=>n.classList.contains('post-content'));
   if(!body)return null;
-  const shell=doc.createElement('div');shell.append(doc.importNode(body,true));
-  restoreDiscussionAnsi(shell,markdown);
-  // Treat the article itself as an untrusted descendant, exactly as in a full-row copy.
+  const shell=doc.createElement('div');shell.append(importDiscussionReport(doc,body,body,markdown));
+  // Sanitize the article itself as well as its contents.
   return sanitizeDiscussionCopy(shell,source).firstElementChild;
 }
-function restoreDiscussionAnsi(copy,markdown){
-  const targets=[...copy.querySelectorAll('pre>code.language-ansi,.terminal-container.embedMode')].filter(n=>n.matches('code')||n.querySelector('.xterm-wrapper>.xterm'));
-  if(!targets.some(n=>!n.matches('code'))||typeof markdown!=='string'||markdown.length>2097152)return;
+function discussionAnsiSources(article,markdown){
+  if(typeof markdown!=='string'||!markdown||markdown.length>2097152)return;
+  const targets=[...article.querySelectorAll('pre>code.language-ansi,.terminal-container.embedMode')].filter(n=>n.matches('code')||n.querySelector('.xterm-wrapper>.xterm'));
+  if(!targets.some(n=>!n.matches('code')))return;
   const blocks=[];let fence=null,lines=[];
   const finish=()=>{if(fence?.ansi)blocks.push({text:lines.join('\n'),quotes:fence.quotes});fence=null;lines=[];};
   const unquote=(value,count=Infinity)=>{let quotes=0,match;while(quotes<count&&(match=/^ {0,3}> ?/.exec(value))){value=value.slice(match[0].length);quotes++;}return {value,quotes};};
@@ -144,10 +147,42 @@ function restoreDiscussionAnsi(copy,markdown){
     if(start&&!(start[2][0]==='`'&&start[3].includes('`')))fence={char:start[2][0],length:start[2].length,ansi:start[3].trim().split(/\s/)[0]==='ansi',quotes:quoted.quotes,listIndent,indent:start[1].length};
   }
   finish();
-  const quoteDepth=node=>{let count=0;for(let p=node.parentElement;p&&p!==copy;p=p.parentElement)if(p.tagName==='BLOCKQUOTE')count++;return count;};
+  const quoteDepth=node=>{let count=0;for(let p=node.parentElement;p&&p!==article;p=p.parentElement)if(p.tagName==='BLOCKQUOTE')count++;return count;};
   if(blocks.length!==targets.length||targets.some((n,i)=>quoteDepth(n)!==blocks[i].quotes))return;
-  // Rebuild native terminal copies from their matching source blocks.
-  targets.forEach((target,index)=>{if(target.matches('code'))return;const pre=copy.ownerDocument.createElement('pre'),code=copy.ownerDocument.createElement('code');code.className='language-ansi';code.textContent=blocks[index].text;pre.append(code);target.replaceWith(pre);});
+  const sources=new Map();
+  targets.forEach((target,index)=>{if(!target.matches('code'))sources.set(target,blocks[index].text);});
+  return sources;
+}
+// Import matching terminals as source without cloning their rendered rows.
+function importDiscussionReport(doc,node,article,markdown){
+  if(!article)return doc.importNode(node,true);
+  const sources=discussionAnsiSources(article,markdown),owned=article.querySelectorAll('.flow-nq-terminal[data-flow-owned]');
+  if(!sources&&!owned.length)return doc.importNode(node,true);
+  // Owned previews leave the original code beside their generated terminal.
+  const replacements=sources||new Map();
+  for(const host of owned)replacements.set(host,null);
+  const paths=new Set();
+  for(const target of replacements.keys()){
+    for(let p=target.parentElement;p&&!paths.has(p);p=p.parentElement){
+      paths.add(p);if(p===node)break;
+    }
+  }
+  const copy=doc.importNode(node,false),pending=[[node,copy]];
+  while(pending.length){
+    const [from,to]=pending.pop();
+    for(const child of from.childNodes){
+      const text=replacements.get(child);
+      if(text===null)continue;
+      if(text!==undefined){
+        const pre=doc.createElement('pre'),code=doc.createElement('code');
+        code.className='language-ansi';code.textContent=text;pre.append(code);to.append(pre);
+      }else{
+        const branch=paths.has(child),next=doc.importNode(child,!branch);
+        to.append(next);if(branch)pending.push([child,next]);
+      }
+    }
+  }
+  return copy;
 }
 function sanitizeDiscussionCopy(copy,source){
   const allowed=new Set('LI DIV SPAN P A ARTICLE SECTION BLOCKQUOTE PRE CODE EM STRONG B I U S DEL BR HR UL OL TABLE THEAD TBODY TR TD TH IMG TIME H1 H2 H3 H4 H5 H6 DETAILS SUMMARY SUP SUB'.split(' '));
@@ -163,7 +198,10 @@ function sanitizeDiscussionCopy(copy,source){
     if(node.tagName==='A')node.rel='noopener noreferrer';
   }
   for(const a of [...copy.attributes])if(!['class','data-comment-id','id'].includes(a.name))copy.removeAttribute(a.name);
-  // Cloning drops tab listeners; raw ANSI copies must initialize their own tab controls.
-  for(const tabs of copy.querySelectorAll('.nsk-magic-tabs'))if(tabs.querySelector('pre>code.language-ansi'))tabs.classList.remove('enabled','flow-nq-tabs');
+  // Cloning drops listeners. Rebind only complete, directly paired tabs.
+  for(const tabs of copy.querySelectorAll('.nsk-magic-tabs')){
+    const nodes=[...tabs.children];
+    if(nodes.length&&nodes.length%2===0&&nodes.every((n,i)=>n.classList.contains(i%2?'nsk-magic-tab-body':'nsk-magic-tab-title')))tabs.classList.remove('enabled','flow-nq-tabs');
+  }
   copy.querySelectorAll('[id]').forEach(n=>n.removeAttribute('id'));for(const n of [copy,...copy.querySelectorAll('*')])n.classList.remove('flow-fold-body','flow-content-collapsed','flow-fold-article');return copy;
 }

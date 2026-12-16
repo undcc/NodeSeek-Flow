@@ -153,10 +153,10 @@ html[data-flow-style][data-flow-page="notification"] #nsk-frame .nsk-notificatio
 html[data-flow-style][data-flow-page="notification"] #nsk-frame .nsk-notification .message-input{margin:12px 0 0;padding:12px var(--flow-notification-inset) 14px;border:0;border-radius:10px;box-shadow:var(--flow-shadow)}
 
 /* A pin is a sibling of the conversation link so both keyboard actions stay independent. */
-html[data-flow-style] #nsk-frame .nsk-notification .flow-pm-list{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:stretch;column-gap:0}
+html[data-flow-style] #nsk-frame .nsk-notification .flow-pm-list{--flow-pm-pin-width:34px;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:stretch;column-gap:0}
 html[data-flow-style] #nsk-frame .flow-pm-list>*{grid-column:1/-1;min-width:0}
 html[data-flow-style] #nsk-frame .flow-pm-list>a{grid-column:1}
-html[data-flow-style] #nsk-frame .flow-pm-list>.flow-pm-pin{grid-column:2;box-sizing:border-box;width:34px;padding:0;background:transparent;color:var(--flow-muted);border:0;border-bottom:1px solid var(--flow-notification-line);border-radius:0;cursor:pointer;display:grid;place-items:center}
+html[data-flow-style] #nsk-frame .flow-pm-list>.flow-pm-pin{grid-column:2;box-sizing:border-box;width:var(--flow-pm-pin-width);padding:0;background:transparent;color:var(--flow-muted);border:0;border-bottom:1px solid var(--flow-notification-line);border-radius:0;cursor:pointer;display:grid;place-items:center}
 html[data-flow-style] #nsk-frame .flow-pm-list>.flow-pm-pin:last-child{border-bottom:0}
 html[data-flow-style] #nsk-frame .flow-pm-list>.flow-pm-pin{position:relative}
 html[data-flow-style] #nsk-frame .flow-pm-pin::before{content:"";position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);width:28px;height:28px;border-radius:6px;background:transparent;pointer-events:none}
@@ -172,7 +172,7 @@ html[data-flow-style] #nsk-frame .flow-pm-list>.flow-pm-hidden,html[data-flow-st
  html[data-flow-style] #nsk-frame .flow-pm-pin[aria-pressed="false"] svg{opacity:0}
  html[data-flow-style] #nsk-frame .flow-pm-list>a:is(:hover,:focus-visible)+.flow-pm-pin svg,html[data-flow-style] #nsk-frame .flow-pm-pin:is(:hover,:focus-visible) svg{opacity:1}
 }
-@media(pointer:coarse){html[data-flow-style] #nsk-frame .flow-pm-list>.flow-pm-pin{width:44px}}
+@media(pointer:coarse){html[data-flow-style] #nsk-frame .nsk-notification .flow-pm-list{--flow-pm-pin-width:44px}}
 html[data-flow-style] #nsk-frame .flow-pm-avatar{position:relative}
 html[data-flow-style] #nsk-frame .flow-pm-avatar>span{display:grid;place-items:center;width:40px;height:40px;border-radius:8px;color:var(--flow-muted);background:var(--flow-soft)}
 html[data-flow-style] #nsk-frame .nsk-notification .middle>.name .flow-user-level{margin-inline-start:6px}

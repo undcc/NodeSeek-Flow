@@ -3,7 +3,7 @@ html[data-flow-style][data-flow-page="notification"]{scrollbar-gutter:stable}
 html.flow-message-dialog-open{overflow:hidden}
 html[data-flow-style][data-flow-page="notification"] #nsk-frame .nsk-notification .talk-item .avatar{width:40px;height:40px;max-width:40px}
 html[data-flow-style][data-flow-page="notification"] #nsk-frame .nsk-notification.flow-message-dialog-host{background:var(--flow-surface);box-shadow:var(--flow-shadow);overflow:hidden}
-html[data-flow-style][data-flow-page="notification"] #nsk-frame .flow-message-dialog{position:fixed;inset:0;box-sizing:border-box;width:min(760px,calc(100vw - 48px));height:min(760px,calc(100dvh - 48px));max-width:none;max-height:none;margin:auto;padding:0;border:1px solid var(--flow-line);border-radius:12px;background:var(--flow-surface);color:var(--flow-text);box-shadow:0 16px 56px rgb(15 23 42 / 18%);overflow:hidden;--flow-dialog-input-height:100px}
+html[data-flow-style][data-flow-page="notification"] #nsk-frame .flow-message-dialog{position:fixed;inset:0;box-sizing:border-box;width:min(760px,calc(100vw - 48px));height:min(860px,calc(100dvh - 48px));max-width:none;max-height:none;margin:auto;padding:0;border:1px solid var(--flow-line);border-radius:12px;background:var(--flow-surface);color:var(--flow-text);box-shadow:0 16px 56px rgb(15 23 42 / 18%);overflow:hidden;--flow-dialog-input-height:100px}
 html[data-flow-style][data-flow-page="notification"] #nsk-frame .flow-message-dialog::backdrop{background:rgb(30 41 59 / 28%)}
 html[data-flow-style][data-flow-page="notification"] #nsk-frame .flow-message-dialog:focus{outline:none}
 html[data-flow-style="dark"][data-flow-page="notification"] #nsk-frame .flow-message-dialog::backdrop{background:rgb(0 0 0 / 46%)}
@@ -63,6 +63,7 @@ html[data-flow-style] #nsk-frame .flow-pm-peer-avatar>[hidden]{display:none!impo
 @media(max-width:700px),(pointer:coarse){html[data-flow-style] #nsk-frame .flow-pm-peer-avatar{width:44px;height:44px}html[data-flow-style][data-flow-page=notification] #nsk-frame .nsk-notification>div:not(.app-switch)>.app-switch.flow-pm-heading{min-height:60px;height:60px}}
 @media(max-width:600px){
  html[data-flow-style][data-flow-page=notification] #nsk-frame .nsk-notification>div:not(.app-switch)>.app-switch.flow-pm-heading{grid-template-columns:minmax(0,1fr) 44px 44px;column-gap:4px;padding-inline:12px;scrollbar-gutter:auto}
+ html[data-flow-style][data-flow-page=notification] #nsk-frame .nsk-notification>div:not(.app-switch)>.app-switch.flow-pm-heading .flow-pm-note-trigger{box-sizing:border-box;min-width:44px;width:44px;padding-inline:0}
  html[data-flow-style] .flow-pm-note-trigger span{display:none}
 }
 

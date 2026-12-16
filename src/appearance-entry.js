@@ -1,4 +1,6 @@
+import {pageObserver,editorObserver} from './appearance-dom.mjs';
 import {appearanceBrowsingTime} from './appearance-browsing-time.mjs';
+import {messageArchiveClient} from './message-archive-client.mjs';
 import {appearanceSearchHighlights} from './appearance-search-highlights.mjs';
 import {commentLinkPreview} from './appearance-comment-link-preview.mjs';
 import {postOpening} from './post-opening.mjs';
@@ -33,13 +35,14 @@ if (flowClaimed) {
   const earlyAppearance=globalThis.__flowAppearanceBoot;earlyAppearance?.handoff();
   let initialAppearance=earlyAppearance?.ready;
   const stickyHeader=stickyHeaderLayout(document);
-  const media=matchMedia('(prefers-color-scheme: dark)'),adapter=appearanceDOM(document,{navigation:earlyAppearance?.navigation,quickNavigationOptions:{readCollapsed:()=>settings?.quickNavCollapsed===true,saveCollapsed:async value=>{try{await api({type:'appearance:patch',patch:{quickNavCollapsed:value}});await load();}catch(error){showStatus('快捷导航状态保存失败：'+error.message);throw error;}}}}),postLinks=postOpening(document,{preview:flowFrame}),recent=appearanceRecentHistory(document,{topLevel:flowTop,onPreview:(...args)=>preview.openPost(...args)}),preview=topicPreview(document,{onView:doc=>{recent.previewChanged(doc);browsing.previewChanged(doc);}}),levels=userLevels(document,{notificationAccount:userTagsAccount,cacheClient:levelCacheClient(message=>chrome.runtime.sendMessage(message))}),hot=appearanceHotRanking(document,{topLevel:flowTop,onPreview:preview.openPost}),attendance=appearanceAttendance(document,{topLevel:flowTop,afterBalance:()=>{if(!previewDisposed&&!suspended&&settings)adapter.sync();}});
+  const PageObserver=pageObserver(document),EditorObserver=editorObserver(document,PageObserver);
+  const media=matchMedia('(prefers-color-scheme: dark)'),adapter=appearanceDOM(document,{PageObserver,navigation:earlyAppearance?.navigation,quickNavigationOptions:{readCollapsed:()=>settings?.quickNavCollapsed===true,saveCollapsed:async value=>{try{await api({type:'appearance:patch',patch:{quickNavCollapsed:value}});await load();}catch(error){showStatus('快捷导航状态保存失败：'+error.message);throw error;}}}}),postLinks=postOpening(document,{preview:flowFrame}),recent=appearanceRecentHistory(document,{topLevel:flowTop,onPreview:(...args)=>preview.openPost(...args)}),preview=topicPreview(document,{onView:doc=>{recent.previewChanged(doc);browsing.previewChanged(doc);}}),levels=userLevels(document,{notificationAccount:userTagsAccount,cacheClient:levelCacheClient(message=>chrome.runtime.sendMessage(message))}),hot=appearanceHotRanking(document,{topLevel:flowTop,onPreview:preview.openPost}),attendance=appearanceAttendance(document,{topLevel:flowTop,afterBalance:()=>{if(!previewDisposed&&!suspended&&settings)adapter.sync();}});
   const accountCache=appearanceAccountCache(document,{topLevel:flowTop});
   const browsing=appearanceBrowsingTime(document,{accountOf:accountCardIdentity,topLevel:flowTop,privateMode:()=>!!chrome.extension?.inIncognitoContext});
   const firstHints=appearanceFirstActionHints(document,{api,accountOf:doc=>userTagsAccount(doc)||'guest',topLevel:flowTop});
   const onFirstAction=(...args)=>{void firstHints.show(...args);};
   const bookmarks=appearanceCommentBookmarks(document,{api,accountOf:userTagsAccount,report:showStatus,topLevel:flowTop,onFirstAction});
-  const externalLinks=appearanceExternalLinks(document,{onContext:context=>api({type:'affiliate:context',...context})});
+  const externalLinks=appearanceExternalLinks(document,{PageObserver,onContext:context=>api({type:'affiliate:context',...context})});
   let attendancePrefRevision=0;
   async function loadAttendancePreference(){const token=++attendancePrefRevision;try{const saved=await chrome.storage.local.get(ATTENDANCE_SETTINGS_KEY);if(token===attendancePrefRevision&&!previewDisposed&&!suspended)attendance.setAutomatic(attendanceSettings(saved[ATTENDANCE_SETTINGS_KEY]).mode);}catch{if(token===attendancePrefRevision&&!suspended)attendance.setAutomatic('off');}}
   void loadAttendancePreference();
@@ -47,10 +50,11 @@ if (flowClaimed) {
   function syncAffiliate(){if(flowFrame&&!previewInitialized)apply();else externalLinks.sync({active:!!(authoritative&&settings),direct:!!settings?.directExternalLinks,affiliate:affiliateLoaded?affiliateState:AFFILIATE_DEFAULTS});}
   async function loadAffiliate(){const token=++affiliateRequest;try{const saved=await chrome.storage.local.get(AFFILIATE_SETTINGS_KEY);if(token!==affiliateRequest||previewDisposed||suspended)return;affiliateState=affiliateSettings(saved[AFFILIATE_SETTINGS_KEY]);affiliateLoaded=true;syncAffiliate();}catch{if(token===affiliateRequest&&!previewDisposed&&!suspended){affiliateLoaded=false;affiliateState=AFFILIATE_DEFAULTS;syncAffiliate();}}}
   const earlyTitle=appearanceEarlyTitle(document,{topLevel:flowTop});
-  const pmContacts = messageContacts(document, {accountOf:userTagsAccount, api, tagsFor:(uid,owner)=>tags.labelsFor(uid,owner), report:showStatus});
+  const pmArchive=messageArchiveClient(document,{api,accountOf:userTagsAccount,highlight:()=>settings,report:showStatus,refresh:()=>pmContacts.refreshArchive()});
+  const pmContacts = messageContacts(document, {accountOf:userTagsAccount, api, archive:pmArchive,tagsFor:(uid,owner)=>tags.labelsFor(uid,owner), report:showStatus});
   function syncLevels(){levels.sync(authoritative&&settings.showUserLevels,{list:settings.showUserLevelsInList,post:settings.showUserLevelsInPost,comments:settings.showUserLevelsInComments,profile:settings.showUserLevelsInProfile,messages:settings.showUserLevelsInMessages},settings.userLevelDisplay);}
   const profiles=appearanceProfileCard(document,{afterChange:()=>{if(settings&&!previewDisposed&&!suspended){syncLevels();tags.sync(authoritative);rulings.sync(authoritative);}},acceptLevel:(id,detail,at)=>levels.seed(id,detail,at)});
-  const tags=appearanceUserTags(document,{topLevel:flowTop,closeProfile:()=>profiles.close(),onTagsChanged:()=>pmContacts.refreshSearch()});
+  const tags=appearanceUserTags(document,{PageObserver,topLevel:flowTop,closeProfile:()=>profiles.close(),onTagsChanged:()=>pmContacts.refreshSearch()});
   const profileActions=appearanceProfileActions(document);
   const rulings=appearanceRulings(document,{topLevel:flowTop,closeProfile:()=>profiles.close()});
   const searchHighlights=appearanceSearchHighlights(document,{topLevel:flowTop});
@@ -58,16 +62,17 @@ if (flowClaimed) {
 
   const postShareEntryVisible=RELEASE_CAPABILITIES.postShare;
   const postShare=appearancePostShare(document,{accountOf:userTagsAccount});
-  const phrases=appearanceQuickPhrases(document,{api,account:()=>userTagsAccount(document)});
-  const nq=appearanceNq(document,{api,account:()=>userTagsAccount(document),access:tqAccessClient(chrome)}),nqPreview=appearanceNqPreview(document);
+  const phrases=appearanceQuickPhrases(document,{EditorObserver,api,account:()=>userTagsAccount(document)});
+  const nq=appearanceNq(document,{EditorObserver,api,account:()=>userTagsAccount(document),access:tqAccessClient(chrome)}),nqPreview=appearanceNqPreview(document,{EditorObserver});
   let niExternal=false,niLoaded=false;
-  const ni=nodeImageEditors(document,{account:()=>userTagsAccount(document),api,externalOnly:()=>niExternal});
-  const valueCalculator=appearanceValueCalculator(document,{api:message=>api({...message,account:userTagsAccount(document)}),uploads:ni,account:()=>userTagsAccount(document),topLevel:flowTop,preview:flowFrame});
+  const ni=nodeImageEditors(document,{EditorObserver,account:()=>userTagsAccount(document),api,externalOnly:()=>niExternal});
+  const customStickers=appearanceCustomStickers(document,{EditorObserver,api,account:()=>userTagsAccount(document),uploads:ni});
+  const valueCalculator=appearanceValueCalculator(document,{EditorObserver,api:message=>api({...message,account:userTagsAccount(document)}),uploads:ni,account:()=>userTagsAccount(document),topLevel:flowTop,preview:flowFrame});
   let niRequest=0;
   async function loadNodeImagePreference(){if(!/^\/(?:new-discussion|post-\d+-\d+|notification)\/?$/.test(location.pathname))return;const token=++niRequest;try{const r=await chrome.storage.local.get('flowNiExternalOnly');if(token!==niRequest||previewDisposed||suspended)return;niExternal=r.flowNiExternalOnly===true;niLoaded=true;if(flowFrame&&!previewInitialized)apply();else syncUploadEditors();}catch{}}
   void loadNodeImagePreference();
   chrome.storage.onChanged.addListener((r,area)=>{if(previewDisposed||suspended)return;if(area==='local'&&r.nseUserLevelCache)levels.cacheChanged(r.nseUserLevelCache.newValue);if(area==='local'&&r.flowNiExternalOnly){niExternal=r.flowNiExternalOnly.newValue===true;if(flowFrame&&!previewInitialized)apply();else ni.refresh();}});
-  chrome.runtime.onMessage?.addListener((m,s,reply)=>{if(s.id!==chrome.runtime.id||previewDisposed||suspended)return;if(m?.type?.startsWith('nq:')){reply(RELEASE_CAPABILITIES.nqImport?nq.message(m):{ok:false,error:'nq_import_disabled'});return;}if(m?.type==='browsing-time:confirm')reply({confirmed:!!(flowTop&&authoritative&&settings&&browsing.confirm(m.account))});if(m?.type==='account-card:confirm')reply({confirmed:!!(flowTop&&authoritative&&settings&&!previewDisposed&&!suspended&&accountCardIdentity(document)===m.uid)});if(m?.type==='list-filters:confirm-account')reply({confirmed:!!(authoritative&&settings&&filters.confirm(m.account))});if(flowTop&&m?.type==='list-filters:open'&&(s.url===chrome.runtime.getURL('popup.html')||settingsPageSender(s,chrome.runtime.id))){if(authoritative&&settings){if(m.view==='posts')filters.openLibrary();else void filters.open();reply({ok:true});}else reply({ok:false});}if(m?.type==='nodeimage:confirm')reply({ok:ni.confirm(m.ticket,m.account)});if(m?.type==='nodeimage:confirm-upload')reply({ok:ni.current(m.id,m.account)});});
+  chrome.runtime.onMessage?.addListener((m,s,reply)=>{if(s.id!==chrome.runtime.id||previewDisposed||suspended)return;if(m?.type?.startsWith('nq:')){reply(RELEASE_CAPABILITIES.nqImport?nq.message(m):{ok:false,error:'nq_import_disabled'});return;}if(m?.type==='browsing-time:confirm')reply({confirmed:!!(flowTop&&authoritative&&settings&&browsing.confirm(m.account))});if(m?.type==='account-card:confirm')reply({confirmed:!!(flowTop&&authoritative&&settings&&!previewDisposed&&!suspended&&accountCardIdentity(document)===m.uid)});if(m?.type==='message-archive:confirm')reply({confirmed:!!(flowTop&&authoritative&&settings&&userTagsAccount(document)===m.account)});if(m?.type==='list-filters:confirm-account')reply({confirmed:!!(authoritative&&settings&&filters.confirm(m.account))});if(flowTop&&m?.type==='list-filters:open'&&(s.url===chrome.runtime.getURL('popup.html')||settingsPageSender(s,chrome.runtime.id))){if(authoritative&&settings){if(m.view==='posts')filters.openLibrary();else void filters.open();reply({ok:true});}else reply({ok:false});}if(m?.type==='nodeimage:confirm')reply({ok:ni.confirm(m.ticket,m.account)});if(m?.type==='nodeimage:confirm-upload')reply({ok:ni.current(m.id,m.account)});});
   chrome.runtime.onMessage?.addListener((m,s,reply)=>{
     if(s.id!==chrome.runtime.id||previewDisposed||suspended)return;
     if(m?.type==='preview:describe-document')reply({href:flowFrame&&authoritative&&settings
@@ -84,7 +89,7 @@ if (flowClaimed) {
     respond({confirmed: Boolean(confirmed)});
   });
   const discussion=appearanceDiscussion(document,{afterChange:()=>{if(!previewDisposed&&!suspended&&settings){adapter.sync();syncLevels();tags.sync(authoritative);bookmarks.sync(authoritative);}}});
-  const commentLinks=commentLinkPreview(document,{queue:discussion.queue,accountOf:userTagsAccount});
+  const commentLinks=commentLinkPreview(document,{PageObserver,queue:discussion.queue,accountOf:userTagsAccount});
   const pagination=appearancePagination(document,{queue:discussion.queue,afterChange:()=>{if(!previewDisposed&&!suspended&&settings){adapter.sync();pmContacts.sync(flowTop && authoritative);preview.sync();firstHints.sync(authoritative);filters.sync(authoritative);searchHighlights.sync(authoritative&&settings.searchResultHighlight,settings.searchResultHighlightColor);syncLevels();tags.sync(authoritative);bookmarks.sync(authoritative);}}});
   let readingPrefs={...DISCUSSION_DEFAULTS};
   let readingRequest=0;
@@ -95,13 +100,15 @@ if (flowClaimed) {
   try{settings=earlyAppearance?.settings||readAppearanceHint(localStorage);}catch{/* Site storage can be disabled. */}
   const themeSync=appearanceTheme(document,{save:async theme=>{await api({type:'appearance:patch',patch:{theme}});await load();},report:showStatus});
   const element=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
-  const observer=new MutationObserver(records=>{
+  const observer=new PageObserver(records=>{
     if(previewDisposed||suspended)return;
     // Adapt only closed parser subtrees.
 
     if(document.readyState==='loading'&&!parsedFrame){if(domReady()){parsedFrame=true;apply();}else applyRoot();return;}
     if(!settings)return;
-    if(!records.some(r=>{const el=r.target.nodeType===1?r.target:r.target.parentElement;return !el?.closest('.flow-discussion-toolbar,.flow-discussion-list,.flow-discussion-more,.search-overlay,.post-content,.flow-content-toggle,.flow-stat-display,.flow-account-cache,.flow-attendance,.flow-user-level,.flow-hot-ranking,.flow-recent-card,.flow-recent-dialog,.flow-browsing-time,.flow-bt-tooltip,[data-flow-rulings],[data-flow-user-tags],[data-flow-list-filters],[data-flow-share],.md-editor,.CodeMirror,.cm-editor,textarea,[contenteditable]')&&(el?.closest('#nsk-head,#nsk-frame,#nsk-body')||[...r.addedNodes].some(n=>n.nodeType===1&&(n.matches('#nsk-frame,#nsk-body')||n.querySelector?.('#nsk-frame,#nsk-body'))));}))return;
+    if(!appearancePageChanged(records))return;
+    // Tags observe the list directly. Only level badges need to follow recycled rows.
+    if(pmContacts.windowShift(records)){syncLevels();return;}
     apply();
   });
   function observe(){if(previewDisposed||suspended)return;observer.observe(document,{childList:true,characterData:true,subtree:true,attributes:true,attributeFilter:['href']});}
@@ -126,12 +133,12 @@ if (flowClaimed) {
     hot.sync(authoritative&&settings.showHotRanking!==false);
     themeSync.sync(authoritative?settings:null,root.dataset.flowStyle);
   }
-  function clearRoot(){browsing.reset();firstHints.reset();stickyHeader.sync(false);accountCache.reset();appearanceHeaderShells(document,false);document.documentElement?.removeAttribute('data-flow-separate-categories');document.documentElement?.removeAttribute('data-flow-list-page');themeSync.sync(null);valueCalculator.reset();ni.sync(false);phrases.sync(false);nq.sync(false);nqPreview.sync(false);const root=document.documentElement;if(!root)return;delete root.dataset.flowPreviewButtons;delete root.dataset.flowReplyDock;delete root.dataset.flowStyle;delete root.dataset.flowDensity;delete root.dataset.flowPage;delete root.dataset.flowSignatures;delete root.dataset.flowAds;delete root.dataset.flowReadingSize;delete root.dataset.flowBadgeSize;root.style.removeProperty('--flow-font');}
+  function clearRoot(){browsing.reset();firstHints.reset();stickyHeader.sync(false);accountCache.reset();appearanceHeaderShells(document,false);document.documentElement?.removeAttribute('data-flow-separate-categories');document.documentElement?.removeAttribute('data-flow-list-page');themeSync.sync(null);valueCalculator.reset();customStickers.sync(false);ni.sync(false);phrases.sync(false);nq.sync(false);nqPreview.sync(false);const root=document.documentElement;if(!root)return;delete root.dataset.flowPreviewButtons;delete root.dataset.flowReplyDock;delete root.dataset.flowStyle;delete root.dataset.flowDensity;delete root.dataset.flowPage;delete root.dataset.flowSignatures;delete root.dataset.flowAds;delete root.dataset.flowReadingSize;delete root.dataset.flowBadgeSize;root.style.removeProperty('--flow-font');}
   function cancelPreviewInitialization(){
     previewCancel?.();previewCancel=null;previewAgain=false;clearTimeout(previewFollowup);previewFollowup=null;
   }
   function restoreAppearance(error){cancelPreviewInitialization();postLinks.reset();externalLinks.reset();commentLinks.reset();pagination.reset();discussion.reset();attendance.reset();recent.reset();bookmarks.reset();earlyTitle.reset();hot.reset();rulings.reset();filters.reset();searchHighlights.reset();postShare.reset();profiles.reset();profileActions.reset();tags.reset();levels.reset();pmContacts.reset();preview.reset();adapter.reset();clearRoot();showStatus('外观适配未完成，已还原原站。'+error.message);}
-  function syncUploadEditors(){ni.sync(!!(niLoaded&&authoritative&&settings));valueCalculator.sync(!!(RELEASE_CAPABILITIES.valueCalculator&&niLoaded&&authoritative&&settings&&!chrome.extension?.inIncognitoContext&&(flowTop||flowFrame)));}
+  function syncUploadEditors(){ni.sync(!!(niLoaded&&authoritative&&settings));customStickers.sync(!!(niLoaded&&authoritative&&settings&&!chrome.extension?.inIncognitoContext));valueCalculator.sync(!!(RELEASE_CAPABILITIES.valueCalculator&&niLoaded&&authoritative&&settings&&!chrome.extension?.inIncognitoContext&&(flowTop||flowFrame)));}
   function syncEditors(){
     syncUploadEditors();
     phrases.sync(!!(authoritative&&settings&&!chrome.extension?.inIncognitoContext));
@@ -189,10 +196,10 @@ if (flowClaimed) {
   window.addEventListener('popstate',apply);
   // The parent releases its own frame before removal; late async reads must not restart it.
   if(flowFrame)document.addEventListener('flow-preview-dispose',()=>{
-    if(previewDisposed)return;previewDisposed=true;cancelPreviewInitialization();cancelBackupReads();stickyHeader.dispose();themeSync.dispose();valueCalculator.reset();ni.sync(false);phrases.sync(false);nq.sync(false);nqPreview.sync(false);request++;observer.disconnect();clearTimeout(loadingGuard);
+    if(previewDisposed)return;previewDisposed=true;cancelPreviewInitialization();cancelBackupReads();stickyHeader.dispose();themeSync.dispose();valueCalculator.reset();customStickers.sync(false);ni.sync(false);phrases.sync(false);nq.sync(false);nqPreview.sync(false);request++;observer.disconnect();clearTimeout(loadingGuard);
     postLinks.reset();externalLinks.dispose();commentLinks.dispose();pagination.reset();discussion.dispose();attendance.reset();recent.reset();bookmarks.reset();earlyTitle.reset();hot.reset();rulings.reset();filters.reset();searchHighlights.reset();postShare.reset();profiles.reset();profileActions.reset();tags.reset();levels.suspend();preview.reset();adapter.reset();
   },{once:true});
-  window.addEventListener('pagehide',()=>{browsing.pagehide();suspended=true;cancelPreviewInitialization();previewInitialized=!flowFrame;authoritative=false;request++;affiliateRequest++;attendancePrefRevision++;niRequest++;readingRequest++;observer.disconnect();firstHints.reset();pmContacts.reset();accountCache.reset();themeSync.suspend();valueCalculator.reset();ni.sync(false);phrases.sync(false);nq.sync(false);nqPreview.sync(false);postLinks.reset();externalLinks.reset();commentLinks.reset();pagination.reset();discussion.reset();attendance.reset();recent.reset();bookmarks.reset();earlyTitle.reset();hot.reset();rulings.reset();filters.reset();searchHighlights.reset();postShare.reset();profiles.reset();profileActions.reset();tags.reset();levels.suspend();preview.reset();cancelBackupReads();});
+  window.addEventListener('pagehide',()=>{browsing.pagehide();suspended=true;cancelPreviewInitialization();previewInitialized=!flowFrame;authoritative=false;request++;affiliateRequest++;attendancePrefRevision++;niRequest++;readingRequest++;observer.disconnect();firstHints.reset();pmContacts.reset();accountCache.reset();themeSync.suspend();valueCalculator.reset();customStickers.sync(false);ni.sync(false);phrases.sync(false);nq.sync(false);nqPreview.sync(false);postLinks.reset();externalLinks.reset();commentLinks.reset();pagination.reset();discussion.reset();attendance.reset();recent.reset();bookmarks.reset();earlyTitle.reset();hot.reset();rulings.reset();filters.reset();searchHighlights.reset();postShare.reset();profiles.reset();profileActions.reset();tags.reset();levels.suspend();preview.reset();cancelBackupReads();});
   window.addEventListener('hashchange',apply);
   window.addEventListener('pageshow',event=>{if(event.persisted&&!previewDisposed){suspended=false;load();loadAffiliate();void loadAttendancePreference();void loadNodeImagePreference();void loadReadingPreference();}});
   document.addEventListener('readystatechange',apply);

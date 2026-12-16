@@ -21,8 +21,6 @@ jobs:
             command: npm run build:userscript && npm run check:userscript
           - target: GitHubUserscript
             command: npm run build:firefox && npm run check:firefox && npm run build:userscript:github -- --input dist-firefox --out dist-userscript-github && npm run check:userscript:github -- --dir dist-userscript-github
-          - target: GreasyFork
-            command: npm run build:firefox && npm run check:firefox && npm run build:greasyfork -- --input dist-firefox --out dist-greasyfork --resources https://example.invalid/assets/ --local && node --check dist-greasyfork/*.user.js
     name: ${{ matrix.target }} / Node 22
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

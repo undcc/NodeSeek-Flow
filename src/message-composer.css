@@ -1,7 +1,7 @@
 
 html[data-flow-style] #nsk-frame .nsk-notification .message-input[data-flow-compose-view]{display:grid;grid-template-columns:minmax(0,1fr);gap:0 12px}
 html[data-flow-style] #nsk-frame .nsk-notification .message-input .flow-compose-tabs{grid-column:1/-1;display:flex;gap:12px;margin:0 0 8px;border-bottom:1px solid var(--flow-notification-line);font-size:var(--flow-type-12)}
-html[data-flow-style] #nsk-frame .nsk-notification .message-input :is(.flow-compose-tabs,.flow-compose-expressions) button{appearance:none;border:0;background:transparent;color:var(--flow-muted);font:inherit;cursor:pointer;padding:0 8px;min-height:32px;position:relative}
+html[data-flow-style] #nsk-frame .nsk-notification .message-input :is(.flow-compose-tabs,.flow-compose-expressions)>button{appearance:none;border:0;background:transparent;color:var(--flow-muted);font:inherit;cursor:pointer;padding:0 8px;min-height:32px;position:relative}
 html[data-flow-style] #nsk-frame .nsk-notification .message-input .flow-compose-tabs button[aria-selected=true]{color:var(--flow-text);font-weight:600}
 html[data-flow-style] #nsk-frame .nsk-notification .message-input .flow-compose-tabs button[aria-selected=true]::after{content:"";position:absolute;height:2px;bottom:-1px;left:8px;right:8px;background:var(--flow-notification-ink);border-radius:2px}
 html[data-flow-style] #nsk-frame .nsk-notification .message-input .flow-compose-preview{grid-column:1;grid-row:2;min-height:144px;min-width:0;padding:14px 12px;border:1px solid var(--flow-notification-line);border-radius:8px;font-size:var(--flow-type-14);line-height:1.7;overflow-wrap:anywhere;color:var(--flow-text);box-sizing:border-box}
@@ -24,7 +24,7 @@ html[data-flow-style] #nsk-frame .nsk-notification .message-input[data-flow-comp
 html[data-flow-style] #nsk-frame .nsk-notification .message-input :is(.flow-compose-expressions,.flow-compose-stickers,.flow-compose-status),html[data-flow-style] #nsk-frame .nsk-notification .message-input>div:has(>button.btn){grid-column:1/-1}
 html[data-flow-style] #nsk-frame .nsk-notification .message-input .flow-compose-picker{position:relative;grid-column:1/-1;min-width:0;margin-top:6px}
 html[data-flow-style] #nsk-frame .nsk-notification .message-input .flow-compose-expressions{display:flex;flex-wrap:wrap;gap:2px;margin-top:0;font-size:var(--flow-type-12)}
-html[data-flow-style] #nsk-frame .nsk-notification .message-input .flow-compose-expressions button:hover,html[data-flow-style] #nsk-frame .nsk-notification .message-input .flow-compose-expressions button[aria-expanded=true]{background:var(--flow-soft);border-radius:6px;color:var(--flow-text)}
+html[data-flow-style] #nsk-frame .nsk-notification .message-input .flow-compose-expressions>button:hover,html[data-flow-style] #nsk-frame .nsk-notification .message-input .flow-compose-expressions>button[aria-expanded=true]{background:var(--flow-soft);border-radius:6px;color:var(--flow-text)}
 html[data-flow-style] #nsk-frame .nsk-notification .message-input .flow-compose-stickers{border:1px solid var(--flow-notification-line);border-radius:8px;padding:10px;margin-top:4px;max-height:320px;overflow:auto;overscroll-behavior:contain}
 html[data-flow-style] #nsk-frame .nsk-notification .message-input .flow-compose-sticker-grid{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px}
 html[data-flow-style] #nsk-frame .nsk-notification .message-input .flow-compose-sticker-grid button{border:0;background:transparent;border-radius:6px;min-width:44px;min-height:44px;padding:5px;cursor:pointer;display:flex;align-items:center;justify-content:center}
@@ -39,7 +39,7 @@ html[data-flow-style] #nsk-frame .nsk-notification .message-input .flow-compose-
  html[data-flow-style] #nsk-frame .nsk-notification .message-input[data-flow-compose-view=split]>.flow-compose-preview{grid-column:1;grid-row:4;margin-top:8px}
  html[data-flow-style] #nsk-frame .nsk-notification .message-input[data-flow-compose-view=split][data-flow-compose-plain=true]>.flow-compose-preview{grid-row:3}
 }
-@media(max-width:600px),(pointer:coarse){html[data-flow-style] #nsk-frame .nsk-notification .message-input :is(.flow-compose-tabs,.flow-compose-expressions) button{min-width:44px;min-height:44px}}
+@media(max-width:600px),(pointer:coarse){html[data-flow-style] #nsk-frame .nsk-notification .message-input :is(.flow-compose-tabs,.flow-compose-expressions)>button{min-width:44px;min-height:44px}}
 
 html[data-flow-style] #nsk-frame .nsk-notification .message-input[data-flow-compose-view=preview]>.flow-compose-picker{display:none}
 html[data-flow-style] #nsk-frame .nsk-notification .message-input[data-flow-compose-view=preview]>.flow-compose-preview{overflow:auto;overscroll-behavior:contain;min-height:0}
