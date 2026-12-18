@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name NodeSeek Flow
 // @namespace nodeseek-flow.userscript
-// @version 1.0.4
+// @version 1.0.5
 // @description 为 NodeSeek 打造清爽舒适的浏览体验。支持多种浅深配色、楼中楼、帖子预览、悬浮回复、丰富表情、私信增强、关键词屏蔽与高亮、用户标签和评论收藏，集成 NQ/TQ 报告一键导入、VPS 剩余价值计算器、帖子分享图片及热榜等功能。
 // @author undcc
 // @license MIT
@@ -41,15 +41,15 @@
 // @supportURL https://github.com/undcc/NodeSeek-Flow/issues
 // @resource flowXterm https://raw.githubusercontent.com/undcc/NodeSeek-Flow/userscript-dist/assets/flowXterm-0467f8018921d91177baa330fe7956c96c955c580c07d5049946e5ab7dd8fde6.json#sha256=0467f8018921d91177baa330fe7956c96c955c580c07d5049946e5ab7dd8fde6
 // @resource flowRE2 https://raw.githubusercontent.com/undcc/NodeSeek-Flow/userscript-dist/assets/flowRE2-f43796e7c6dcec8a096eec3cbf296da1dea0c12e97689994dfee56d0012aebc9.json#sha256=f43796e7c6dcec8a096eec3cbf296da1dea0c12e97689994dfee56d0012aebc9
-// @resource appearanceCSS https://raw.githubusercontent.com/undcc/NodeSeek-Flow/userscript-dist/assets/appearanceCSS-0a17e79917ff19197cf75db15cf55c5a6fa1d2be5f70d5029074f8aea917e5a7.json#sha256=0a17e79917ff19197cf75db15cf55c5a6fa1d2be5f70d5029074f8aea917e5a7
-// @resource settingsCSS https://raw.githubusercontent.com/undcc/NodeSeek-Flow/userscript-dist/assets/settingsCSS-108bbeb94328419bc881e6669d455cf984376604973875a1f7991a0d83d65649.json#sha256=108bbeb94328419bc881e6669d455cf984376604973875a1f7991a0d83d65649
+// @resource appearanceCSS https://raw.githubusercontent.com/undcc/NodeSeek-Flow/userscript-dist/assets/appearanceCSS-92166f56455997570b9a1ed087796549ffc4aed1ceb87226303e2f2ec44e18a6.json#sha256=92166f56455997570b9a1ed087796549ffc4aed1ceb87226303e2f2ec44e18a6
+// @resource settingsCSS https://raw.githubusercontent.com/undcc/NodeSeek-Flow/userscript-dist/assets/settingsCSS-1868e2f7648a821bea1bcf2e68bbe96ae4a760de4ff6d2289c09295f2bc11457.json#sha256=1868e2f7648a821bea1bcf2e68bbe96ae4a760de4ff6d2289c09295f2bc11457
 // @resource connectCSS https://raw.githubusercontent.com/undcc/NodeSeek-Flow/userscript-dist/assets/connectCSS-c0002c3e198ee2364c34f578d67b0ce9902b5489e3ccb7c210b0b1aba89af89b.json#sha256=c0002c3e198ee2364c34f578d67b0ce9902b5489e3ccb7c210b0b1aba89af89b
 // @resource nqCSS https://raw.githubusercontent.com/undcc/NodeSeek-Flow/userscript-dist/assets/nqCSS-11e833d91ee13cb1b59e56de83fdedefceb43e6169bf913075238cb2b00aa01b.json#sha256=11e833d91ee13cb1b59e56de83fdedefceb43e6169bf913075238cb2b00aa01b
 // @resource flowEmojis https://raw.githubusercontent.com/undcc/NodeSeek-Flow/userscript-dist/assets/flowEmojis-6a6bd830f98b4e09d325eee85c4752665a9c6331858a7271770f7468e82f5aa2.json#sha256=6a6bd830f98b4e09d325eee85c4752665a9c6331858a7271770f7468e82f5aa2
 // @grant GM_getResourceText
-// @resource flowModuleSettings https://raw.githubusercontent.com/undcc/NodeSeek-Flow/userscript-dist/assets/flowModuleSettings-e0713c314139250f6a53d927d24dce572fdbf415d344e0f433fe17b0054c7795.json#sha256=e0713c314139250f6a53d927d24dce572fdbf415d344e0f433fe17b0054c7795
-// @resource flowModuleBackground https://raw.githubusercontent.com/undcc/NodeSeek-Flow/userscript-dist/assets/flowModuleBackground-3464a1674d064d768373b1f267396d9e04d0ecb0fc3c9637faa818efd5438386.json#sha256=3464a1674d064d768373b1f267396d9e04d0ecb0fc3c9637faa818efd5438386
-// @resource flowModuleContent https://raw.githubusercontent.com/undcc/NodeSeek-Flow/userscript-dist/assets/flowModuleContent-96b878a82099d5f8e93b2a87f25d671b98eb989021f446ff0e835c7d49ce26aa.json#sha256=96b878a82099d5f8e93b2a87f25d671b98eb989021f446ff0e835c7d49ce26aa
+// @resource flowModuleSettings https://raw.githubusercontent.com/undcc/NodeSeek-Flow/userscript-dist/assets/flowModuleSettings-2899f124622e7443793790f8203fede728dab954e264d23cad4d83ae719f4a37.json#sha256=2899f124622e7443793790f8203fede728dab954e264d23cad4d83ae719f4a37
+// @resource flowModuleBackground https://raw.githubusercontent.com/undcc/NodeSeek-Flow/userscript-dist/assets/flowModuleBackground-6db06fb2ca20f20ba5118138a9dbf2c94ea140fc778663c3d964114147cea0e6.json#sha256=6db06fb2ca20f20ba5118138a9dbf2c94ea140fc778663c3d964114147cea0e6
+// @resource flowModuleContent https://raw.githubusercontent.com/undcc/NodeSeek-Flow/userscript-dist/assets/flowModuleContent-7de650a074dfd56bd17aa452883d8a6cc9ea60251de97c93044fabe1b34b17ea.json#sha256=7de650a074dfd56bd17aa452883d8a6cc9ea60251de97c93044fabe1b34b17ea
 // @downloadURL https://raw.githubusercontent.com/undcc/NodeSeek-Flow/userscript-dist/NodeSeek-Flow.min.user.js
 // @updateURL https://raw.githubusercontent.com/undcc/NodeSeek-Flow/userscript-dist/NodeSeek-Flow.min.meta.js
 // ==/UserScript==
