@@ -23,6 +23,7 @@ export function backupDecode(file){
  const search=Object.fromEntries(Object.entries(file.searchHistory.origins).map(([o,r])=>[o,backupSearchRecords(r)]));
  configurationObject(file.legacy,['version','records']);if(file.legacy.version!==1||!Array.isArray(file.legacy.records)||file.legacy.records.some(v=>!v||typeof v!=='object'||Array.isArray(v)))throw Error('历史兼容数据无效');
  if(configuration.nseAppearance.settings.recordRecentHistory===false&&Object.values(data.recentHistory.data.scopes).some(rows=>rows.length))throw Error('备份的最近查看开关与记录不一致，请保留原文件');
+ if(configuration.nseAppearance.settings.showBrowsingStats===false&&Object.keys(data.browsingTime?.data.scopes||{}).length)throw Error('备份的浏览统计开关与时长不一致，请保留原文件');
  return {configuration,data,search,legacy:structuredClone(file.legacy.records)};
 }
 export function backupEncode(file){const text=JSON.stringify(file);backupDecode(backupJSON(text,true));return text;}

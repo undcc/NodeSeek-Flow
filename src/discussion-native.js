@@ -76,6 +76,13 @@
   else if(msg.op==='reset'){clean();data={reset:true};}else return;
   document.dispatchEvent(new CustomEvent(RESULT,{detail:JSON.stringify({id:msg.id,ok:true,data})}));
  }catch(e){if(msg?.id)document.dispatchEvent(new CustomEvent(RESULT,{detail:JSON.stringify({id:msg.id,ok:false,error:e.message})}));}});
+ // Native replies append with setValue, which resets the CM5 caret to the start.
+ document.addEventListener('flow-reply-end',event=>{
+  const node=event.target,cm=node?.CodeMirror;
+  if(!node?.isConnected||!node.matches?.('.nsk-post-wrapper .flow-reply-dock .CodeMirror')||
+   cm?.getWrapperElement?.()!==node||cm.getOption('readOnly')||cm.somethingSelected())return;
+  cm.setCursor({line:cm.lastLine(),ch:null});
+ });
  // Capture before NS handlers: a stale/mutated array must never act on another floor.
  document.addEventListener('click',event=>{
   const menu=event.target.closest?.('[data-flow-native-menu]');if(!menu)return;

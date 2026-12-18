@@ -14,9 +14,24 @@ export function nqOfficialText(text,url){
  // Keep the original bytes; only normalize a validation copy, as CM5 does on insertion.
  const check=text.replace(/\r\n?/g,'\n');
  if(normalized.startsWith('https://tcpquality.ibsgss.uk/'))return tqOfficialText(check,normalized);
+ if(nqTerminalReport(check,normalized))return true;
+ // Earlier exports use images for the last two sections.
  return check.startsWith(':::: tabs\n')&&check.endsWith(`[NodeQuality链接](${normalized})\n`)
   &&(check.match(/^::: tab-item /gm)||[]).length===4&&(check.match(/^```ansi$/gm)||[]).length===2
   &&(check.match(/^!\[image\]\(https:\/\/[^\s<>]+\)$/gm)||[]).length===2;
+}
+function nqTerminalReport(text,url){
+ const suffix='::::\n\n[NodeQuality链接]('+url+')\n';
+ if(!text.startsWith(':::: tabs\n')||!text.endsWith(suffix))return false;
+ const lines=text.slice(0,-suffix.length).split('\n');
+ let at=1;
+ for(const label of ['💻基本信息','🎬IP质量','🌐网络质量','📍回程路由']){
+  if(lines[at++]!=='::: tab-item '+label||lines[at++]!=='```ansi')return false;
+  const start=at;
+  while(at<lines.length&&!lines[at].startsWith('```'))at++;
+  if(at===start||lines[at++]!=='```'||lines[at++]!==':::')return false;
+ }
+ return at===lines.length-1&&lines[at]==='';
 }
 // Accept only complete, distinct sections belonging to this report.
 function tqOfficialText(text,url){

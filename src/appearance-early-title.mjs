@@ -33,7 +33,7 @@ export function earlyTitlePage(doc){
   return title ? {id,heading,title} : null;
 }
 
-export function appearanceEarlyTitle(doc,{topLevel=doc.defaultView===doc.defaultView?.top,send=m=>chrome.runtime.sendMessage(m)}={}){
+export function appearanceEarlyTitle(doc,{topLevel=doc.defaultView===doc.defaultView?.top,preview=false,send=m=>chrome.runtime.sendMessage(m)}={}){
   let current=null,button=null,note=null,record=null;
   function removeUI(){
     button?.remove();note?.remove();
@@ -70,7 +70,7 @@ export function appearanceEarlyTitle(doc,{topLevel=doc.defaultView===doc.default
     page.heading.after(button,note);
   }
   function sync(enabled){
-    const page=enabled&&topLevel&&earlyTitlePage(doc);
+    const page=enabled&&(topLevel||preview)&&earlyTitlePage(doc);
     if(!page){if(current)reset();return;}
     if(current?.heading===page.heading && current.id===page.id){render(page);return;}
     reset();current=page;

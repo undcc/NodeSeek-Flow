@@ -22,12 +22,17 @@
 @media(any-pointer:coarse),(hover:none){.flow-update-notice .flow-update-close{top:14px;right:2px}.flow-update-notice .flow-update-heading{padding-right:40px}}
 @media(forced-colors:active){.flow-update-notice .flow-update-panel{border-color:CanvasText}}
 
+.flow-update-notice .flow-update-trigger .version{display:inline;font-size:inherit}
+.flow-update-notice .flow-update-error,.flow-version-history .flow-update-error{font-size:var(--flow-type-12);color:var(--muted);margin:12px 0}
+
 .flow-version-history .flow-version-entry+.flow-version-entry{border-top:1px solid var(--divider,var(--line))}
 .flow-version-history .flow-version-entry summary{display:flex;align-items:center;gap:10px;min-height:52px;padding:10px 0;cursor:pointer;list-style:none}
 .flow-version-history .flow-version-entry summary::-webkit-details-marker{display:none}
 .flow-version-history .flow-version-number{font-size:var(--flow-type-14);font-weight:500}
-.flow-version-history .flow-version-current{font-size:var(--flow-type-12);color:var(--muted)}
-.flow-version-history .flow-version-entry summary svg{width:16px;height:16px;flex:none;margin-left:auto;fill:none;stroke:var(--muted);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.flow-version-history .flow-version-current,.flow-version-history summary time{font-size:var(--flow-type-12);color:var(--muted);white-space:nowrap}
+.flow-version-history summary time{margin-left:auto;font-variant-numeric:tabular-nums}
+.flow-version-history .flow-version-entry summary svg{width:16px;height:16px;flex:none;fill:none;stroke:var(--muted);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.flow-version-history summary span+svg{margin-left:auto}
 .flow-version-history .flow-version-entry:not([open]) summary svg{transform:rotate(-90deg)}
 .flow-version-history .flow-version-entry summary:hover{color:var(--blue)}
 .flow-version-history .flow-version-entry summary:focus-visible{outline:2px solid var(--blue);outline-offset:2px;border-radius:4px}
@@ -36,9 +41,7 @@
 .flow-version-history .flow-version-entry strong{font-size:var(--flow-type-14);font-weight:500;line-height:1.6}
 .flow-version-history .flow-version-entry p{margin:3px 0 0;color:var(--muted);font-size:var(--flow-type-12);line-height:1.6;overflow-wrap:anywhere}
 
-.flow-update-notice .flow-update-trigger .version{display:inline;font-size:inherit}
-.flow-update-notice .flow-update-error,.flow-version-history .flow-update-error{font-size:var(--flow-type-12);color:var(--muted);margin:12px 0}
-.flow-version-history{padding-bottom:8px}
-
-.flow-version-history .flow-version-group-title{margin:0 0 12px;font-size:var(--flow-type-14);line-height:1.6;font-weight:600;color:var(--text)}
-.flow-version-history .flow-version-entry ul:empty{display:none}
+.flow-version-history .flow-version-group-title{width:fit-content;margin:0 0 10px;padding:2px 8px;border-radius:5px;font-size:var(--flow-type-12);line-height:1.5;font-weight:600;color:var(--text);background:var(--soft)}
+.flow-version-history [data-group="新增功能"]{color:var(--green);background:var(--green-bg)}
+.flow-version-history [data-group="体验优化"]{color:var(--blue);background:var(--blue-bg)}
+.flow-version-history [data-group="问题修复"]{color:var(--red);background:var(--red-bg)}

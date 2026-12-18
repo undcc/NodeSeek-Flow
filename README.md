@@ -5,7 +5,7 @@
 <p align="center">为 NodeSeek 打造清爽舒适的浏览体验。支持多种浅深配色、楼中楼、帖子预览、悬浮回复、丰富表情、私信增强、关键词屏蔽与高亮、用户标签和评论收藏，集成 NQ/TQ 报告一键导入、VPS 剩余价值计算器、帖子分享图片及热榜等功能。</p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.0.4-2563eb?style=flat-square" alt="源码版本 1.0.4">
+  <img src="https://img.shields.io/badge/version-1.0.5-2563eb?style=flat-square" alt="源码版本 1.0.5">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-16a34a?style=flat-square" alt="MIT License"></a>
 </p>
 

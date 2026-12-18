@@ -3,7 +3,16 @@ import {noticeSnapshot,noticeItems,compareReleaseVersions} from './update-notice
 const escapeNotice=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const itemMarkup=items=>items.map(item=>`<li><strong>${escapeNotice(item.title)}</strong>${item.detail?`<p>${escapeNotice(item.detail)}</p>`:''}</li>`).join('');
 const historyMarkup=items=>{
- let group;return items.map(item=>{const heading=item.group&&item.group!==group?`</ul><h3 class="flow-version-group-title">${escapeNotice(item.group)}</h3><ul>`:'';group=item.group;return heading+itemMarkup([item]);}).join('');
+ const groups=[];
+ for(const item of items){
+  if(!groups.length||groups.at(-1).title!==item.group)groups.push({title:item.group,items:[]});
+  groups.at(-1).items.push(item);
+ }
+ return groups.map(({title,items})=>{
+  const label=title?escapeNotice(title):'';
+  const heading=label?`<h3 class="flow-version-group-title" data-group="${label}">${label}</h3>`:'';
+  return `${heading}<ul>${itemMarkup(items)}</ul>`;
+ }).join('');
 };
 export function updateNoticeUI(document,{request,version,popupMode=false,releases=RELEASE_NOTES}){
  const window=document.defaultView;
@@ -23,7 +32,16 @@ export function updateNoticeUI(document,{request,version,popupMode=false,release
  function history(){
   return `<section id="field-versionHistory" class="group flow-version-history" aria-label="版本更新记录"><div class="group-title"><h2>更新记录</h2></div>${data.history.map(entry=>{
    const current=compareReleaseVersions(entry.version,version)===0;
-   return `<details class="flow-version-entry" data-release-version="${escapeNotice(entry.version)}" ${current?'open':''}><summary><span class="flow-version-number">${escapeNotice(entry.version)}</span>${current?'<span class="flow-version-current">当前版本</span>':''}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m5 6 3 3 3-3"/></svg></summary><ul>${historyMarkup(entry.items)}</ul></details>`;
+   const date=entry.date?escapeNotice(entry.date):'';
+   return `<details class="flow-version-entry" data-release-version="${escapeNotice(entry.version)}" ${current?'open':''}>
+    <summary>
+     <span class="flow-version-number">${escapeNotice(entry.version)}</span>
+     ${current?'<span class="flow-version-current">当前版本</span>':''}
+     ${date?`<time datetime="${date}" title="定版日期">${date}</time>`:''}
+     <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m5 6 3 3 3-3"/></svg>
+    </summary>
+    ${historyMarkup(entry.items)}
+   </details>`;
   }).join('')}<p class="flow-update-error" role="status" hidden></p></section>`;
  }
  function readFeedback(host,failed=[]){

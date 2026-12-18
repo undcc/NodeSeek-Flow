@@ -11,7 +11,7 @@ export function appearanceNq(doc,{EditorObserver=doc.defaultView.MutationObserve
  function report(text,error=false,invalid=false){const n=dialog?.querySelector('[role=status]');if(n){n.textContent=text;n.dataset.error=String(error);dialog.querySelector('input').setAttribute('aria-invalid',String(invalid));}}
  function release(){clearTimeout(timer);timer=null;pending=null;authorizing=null;busy(false);}
  function cancel(){const old=pending;release();if(old)void api({type:'nq:cancel',id:old.id,account:old.account}).catch(()=>{});}
- function close(){cancel();if(range&&target)cmd(target.input,'forget',range);range=null;dialog?.close();target?.button.setAttribute('aria-expanded','false');target?.button.focus({preventScroll:true});}
+ function close(){cancel();if(range&&target)cmd(target.input,'forget',range);range=null;const open=dialog?.open;dialog?.close();target?.button.setAttribute('aria-expanded','false');if(open)target?.button.focus({preventScroll:true});}
  function reset(){close();dialog?.remove();dialog=null;target=null;if(imported){imported.status.textContent='';if(!mounts.has(imported.root))imported.status.remove();}imported=null;}
  function button(label){const b=el('button','',label);b.type='button';return b;}
  function open(a){
@@ -67,7 +67,13 @@ export function appearanceNq(doc,{EditorObserver=doc.defaultView.MutationObserve
   if(m.type==='nq:error'){release();report(m.message,true);return {ok:true};}
   if(m.type==='nq:result'){
    if(!valid()||m.url!==pending.url||!nqOfficialText(m.text,m.url)||!cmd(target.input,'insert',pending.id,m.text))return {ok:false};
-   imported={id:pending.id,account:pending.account,url:pending.url,root:target.root,status:target.status};release();range=null;dialog?.close();target.button.setAttribute('aria-expanded','false');target.status.textContent='';return {ok:true};
+   const owner=target;
+   imported={id:pending.id,account:pending.account,url:pending.url,root:owner.root,status:owner.status};
+   release();range=null;owner.button.setAttribute('aria-expanded','false');owner.status.textContent='';
+   // The editor is inert until the import dialog closes.
+   dialog?.close();
+   if(target===owner&&current())owner.input.querySelector('textarea,[contenteditable="true"]')?.focus({preventScroll:true});
+   return {ok:true};
   }
   return {ok:false};
  }

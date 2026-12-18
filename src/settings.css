@@ -201,7 +201,7 @@ body[data-settings-surface=popup] .popup{border:0;border-radius:0;box-shadow:non
 #phrase-items .phrase-actions [data-phrase-delete]:hover{color:var(--red);background:var(--red-bg)}
 @media(hover:hover) and (pointer:fine){
  .phrase-group .phrase-actions{opacity:0;pointer-events:none}
- .phrase-group li:hover .phrase-actions,.phrase-group li:focus-within .phrase-actions{opacity:1;pointer-events:auto}
+ .phrase-group li:is(:hover,:has(:focus-visible)) .phrase-actions{opacity:1;pointer-events:auto}
 }
 #phrase-editor{width:min(400px,calc(100% - 24px));max-height:calc(100dvh - 24px);padding:0;overflow:auto;overscroll-behavior:contain;box-shadow:0 6px 20px rgb(15 23 42 / 10%)}
 #phrase-editor .phrase-editor-heading{display:flex;align-items:center;min-height:36px;padding:3px 12px;border-bottom:1px solid var(--divider)}

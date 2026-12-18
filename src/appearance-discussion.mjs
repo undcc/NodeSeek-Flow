@@ -293,7 +293,11 @@ export function appearanceDiscussion(doc,{afterChange=()=>{},storage=doc.default
     }
     if(running.size)await Promise.race(running.values());else await queue.wait(Math.min(300000,Math.max(1,Math.min(...eligible.map(([,at])=>at))-Date.now())),t.controller.signal);
    }
-   if(fatal)throw fatal;valid(token);pagesReadyAt=win.performance.now();session.partial=false;if(progressive)await mergeProgressive();else await render();valid(token);
+   if(fatal)throw fatal;valid(token);pagesReadyAt=win.performance.now();session.partial=false;
+   if(progressive)await mergeProgressive();
+   else if(automatic&&editing()){session.waitingForEditor=token;attempted=false;}
+   else await render();
+   valid(token);
   }catch(e){if(token!==generation)return;t.controller.abort();if(session)session.partial=true;error=e.message?discussionFailureText(e):'';paused=!automatic&&!discussionFailureRestart(e);if(!(automatic&&progressive?.ready&&rendered))ordinary();}
   finally{if(task===t){elapsedMs+=Date.now()-t.start;task=null;win.clearTimeout(guard);guard=0;busy(false);surface();if(bar)bar.dataset.flowDiscussionMetrics=JSON.stringify(inspect());}}
  }
@@ -303,12 +307,40 @@ export function appearanceDiscussion(doc,{afterChange=()=>{},storage=doc.default
  function sync(){if(disposed||!root.hasAttribute('data-flow-style'))return;if(!loaded){if(!loading){loading=true;Promise.resolve(storage?.get(DISCUSSION_KEY)).then(s=>{if(disposed)return;prefs=discussionSettings(s?.[DISCUSSION_KEY]);loaded=true;settingsRoot();sync();}).catch(()=>{loaded=true;busy(false);});}return;}if(!route()){author.reset();busy(false);return;}
   if(!(prefs.enabled||prefs.autoPagination)){author.sync(doc.querySelector('ul.comments'),null,false,win.location.pathname+'|'+accountMarker());busy(false);return;}
   const found=doc.querySelector('ul.comments');if(!found)return;if(list===found&&bar?.isConnected){if(path!==win.location.pathname||account!==accountMarker())reset();else if(!initializing)syncAuthor();return;}
-  if(list)reset();list=found;path=win.location.pathname;account=accountMarker();mount();if(prefs.enabled)busy(true);
+  if(list)reset();list=found;path=win.location.pathname;account=accountMarker();mount();
+  rowsObserver.observe(list,{childList:true});begin();
+ }
+ // A native refresh can replace all rows without replacing the list itself.
+ const rowsObserver=new win.MutationObserver(()=>{
+  if(disposed||!prefs.enabled||!session||!list?.isConnected||!root.hasAttribute('data-flow-style')||
+     !originals.length||originals.some(({node})=>list.contains(node)))return;
+  if(path!==win.location.pathname||account!==accountMarker())return;
+  if(!list.querySelector(':scope>li.content-item[data-comment-id]:not([data-flow-floor])'))return;
+  cancel();cleanView();
+  for(const {anchor}of originals)anchor.remove();
+  clearSession();begin();
+ });
+ function begin(){
+  if(prefs.enabled)busy(true);
   const initToken=generation,initStart=Date.now();if(prefs.enabled)guard=win.setTimeout(()=>{if(initToken!==generation||!initializing)return;cancel();attempted=true;error='整理未完成';surface();},autoTimeout);
   initialize().then(()=>{if(initToken!==generation||!session)return;win.clearTimeout(guard);if(prefs.enabled&&session.pages<=DISCUSSION_AUTO_PAGES){start(true,Math.max(1,autoTimeout-(Date.now()-initStart)));}else{busy(false);surface();ordinaryContexts();fetchContexts();}}).catch(e=>{if(initToken!==generation)return;busy(false);attempted=true;error=discussionFailureText(e);surface();});
  }
  function restore(){cancel();ordinary();}
- function reset(){reports.sync(false);author.reset();blockObserver?.disconnect();blockObserver=null;cancel();ordinary();for(const n of owned)n.remove();owned.clear();for(const {node:n,anchor,id}of originals){n.id=id;anchor.replaceWith(n);delete n.dataset.flowFloor;}for(const r of records.values())if(!r.original)r.node.remove();originals.length=0;records.clear();ids.clear();pages.clear();shownPages.clear();bar?.remove();footer?.remove();headingRow?.remove();loadingIndicator?.remove();progressIndicator?.remove();discussionLayoutState(list?.parentElement);list?.removeAttribute('aria-busy');list=bar=footer=heading=headingRow=loadingIndicator=progressIndicator=null;author.reset();session=null;opening=null;attempted=paused=rendered=initializing=false;error='';appendFailed=false;totalBytes=0;next=0;pagesReadyAt=null;bridge('reset').catch(()=>{});contentChanged();}
+ function clearSession(){
+  originals.length=0;records.clear();ids.clear();pages.clear();shownPages.clear();
+  session=null;opening=null;progressive=null;attempted=paused=rendered=initializing=false;
+  error='';appendFailed=false;totalBytes=0;next=0;pagesReadyAt=null;
+  bridge('reset').catch(()=>{});
+ }
+ function reset(){
+  reports.sync(false);rowsObserver.disconnect();author.reset();blockObserver?.disconnect();blockObserver=null;cancel();ordinary();
+  for(const n of owned)n.remove();owned.clear();
+  for(const {node:n,anchor,id}of originals){n.id=id;anchor.replaceWith(n);delete n.dataset.flowFloor;}
+  for(const r of records.values())if(!r.original)r.node.remove();
+  bar?.remove();footer?.remove();headingRow?.remove();loadingIndicator?.remove();progressIndicator?.remove();
+  discussionLayoutState(list?.parentElement);list?.removeAttribute('aria-busy');list=bar=footer=heading=headingRow=loadingIndicator=progressIndicator=null;
+  author.reset();clearSession();contentChanged();
+ }
  function dispose(){if(disposed)return;disposed=true;doc.removeEventListener('DOMContentLoaded',contentChanged);reset();}
  function settingsChanged(value){if(disposed)return;const before=prefs;prefs=discussionSettings(value);loaded=true;settingsRoot();if(before.enabled!==prefs.enabled){reset();sync();}else if(rendered){if(progressive){progressive.ready=false;mergeProgressive().catch(()=>{ordinary();surface();});}else render().catch(()=>{ordinary();surface();});}else if(!prefs.enabled&&!prefs.autoPagination)reset();else sync();}
  function inspect(){return {pages:pages.size,total:session?.pages,records:records.size,rendered,view:rendered?'tree':'native',running:!!task,displayed:rendered?treeWindow?.count:undefined,displayedPages:progressive?.ready?progressive.through:undefined,firstReadyAt:progressive?.firstReadyAt,partial:session?.partial??true,requests,maxInFlight,elapsedMs,pagesReadyAt,mode:task?.kind||null,next,cooldown:queue.inspect()};}
@@ -317,7 +349,15 @@ export function appearanceDiscussion(doc,{afterChange=()=>{},storage=doc.default
  win.addEventListener('beforeprint',()=>revealThrough(Infinity),true);
  doc.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='f')revealThrough(Infinity);},true);
  doc.addEventListener('focusout',()=>{const t=treeWindow;if(t?.observer&&t.count<t.total){t.observer.unobserve(footer);t.observer.observe(footer);}});
- const resumeMerge=()=>{if(progressive?.dirty&&progressive.token===generation)mergeProgressive().catch(()=>{if(progressive?.token===generation)treeFallback(treeWindow);});};
+ const resumeMerge=()=>{
+  if(session?.waitingForEditor===generation)win.queueMicrotask(()=>{
+   if(session?.waitingForEditor!==generation||task||editing()||!list?.isConnected||
+      path!==win.location.pathname||account!==accountMarker())return;
+   delete session.waitingForEditor;
+   start(true);
+  });
+  if(progressive?.dirty&&progressive.token===generation)mergeProgressive().catch(()=>{if(progressive?.token===generation)treeFallback(treeWindow);});
+ };
  doc.addEventListener('focusout',resumeMerge);doc.addEventListener('selectionchange',resumeMerge);doc.addEventListener('click',resumeMerge);
  doc.addEventListener('click',e=>{if(session&&e.target.closest?.('[title="临时显示Block内容"]')){win.queueMicrotask(()=>{if(!session||doc.querySelector('.blocked-comment,.blocked-post'))return;for(const r of records.values())r.node.classList.remove('blocked-comment');syncBlocks();});}if(!rendered||e.button>0||e.ctrlKey||e.metaKey||e.shiftKey)return;const a=e.target.closest?.('a[href]');if(!a||!list.contains(a))return;try{const u=new URL(a.href),r=discussionRoute(u);if(r?.postId===session.postId&&u.origin===win.location.origin&&/^#\d+$/.test(u.hash)&&jump(Number(u.hash.slice(1)))){e.preventDefault();win.history.replaceState(null,'',win.location.pathname+win.location.search+u.hash);}}catch{}});
  win.addEventListener('hashchange',()=>{if(rendered)jump(hashFloor());});

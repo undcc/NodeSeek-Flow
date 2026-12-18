@@ -80,7 +80,7 @@ export function appearanceExternalLinks(doc,{PageObserver=doc.defaultView.Mutati
     owned.delete(link);
     const result=deriveExternalLink(href,doc.location.href,options);
     if(result.url===href)return;
-    owned.set(link,{original:href,applied:result.url,affChanged:result.affChanged,originalTarget:result.originalTarget});
+    owned.set(link,{original:href,applied:result.url});
     link.setAttribute('href',result.url);
   }
   function collect(node) {
@@ -124,16 +124,16 @@ export function appearanceExternalLinks(doc,{PageObserver=doc.defaultView.Mutati
     const node = event.target?.nodeType === 1 ? event.target : event.target?.parentElement;
     const link = node?.closest('a[href]');
     if (link) process(link);
-    if(event.type==='contextmenu'){
-      context=null;
-      const state=owned.get(link);
-      if(isTrustedEvent(event)&&eligible(link)&&state?.affChanged){
-        const nonce=win.crypto.randomUUID();
-        context={link,nonce,generation,href:state.applied,page:doc.location.href,expiresAt:now()+120000};
-        Promise.resolve(onContext({nonce,expiresAt:context.expiresAt})).catch(()=>{if(context?.nonce===nonce)context=null;});
-      }
-    }
-    // Keep native clicks, modifier keys and link targets unchanged.
+    if(event.type!=='contextmenu')return;
+    context=null;
+    if(!options.affiliate?.enabled||!isTrustedEvent(event)||!eligible(link))return;
+    // Bind both rewritten and untouched external links to this exact interaction.
+    const state=owned.get(link),page=doc.location.href;
+    const original=deriveExternalLink(state?.original??link.href,page,{direct:options.direct});
+    if(!original.originalTarget)return;
+    const nonce=win.crypto.randomUUID(),expiresAt=now()+120000;
+    context={link,state,nonce,generation,page,expiresAt,href:link.getAttribute('href'),current:link.href,url:new URL(original.url,page).href};
+    Promise.resolve(onContext({nonce,expiresAt})).catch(()=>{if(context?.nonce===nonce)context=null;});
   }
   function reset() {
     enabled = false; generation++; queued = false; context=null; configuration='';
@@ -156,13 +156,12 @@ export function appearanceExternalLinks(doc,{PageObserver=doc.defaultView.Mutati
     pending.clear();
   }
   function resolveContext(nonce,linkUrl){
-    const c=context;context=null;
-    if(!c||c.nonce!==nonce||c.expiresAt<now()||c.generation!==generation||c.page!==doc.location.href||!eligible(c.link)||c.link.getAttribute('href')!==c.href)return null;
-    const state=owned.get(c.link);
-    if(!state?.affChanged)return null;
-    try{if(new URL(linkUrl,doc.location.href).href!==new URL(state.applied,doc.location.href).href)return null;}catch{return null;}
-    const raw=deriveExternalLink(state.original,doc.location.href,{direct:options.direct}).url;
-    return new URL(raw,doc.location.href).href;
+    const c=context;
+    if(!c||c.nonce!==nonce)return null;
+    context=null;
+    if(c.expiresAt<=now()||c.generation!==generation||c.page!==doc.location.href||!eligible(c.link))return null;
+    if(owned.get(c.link)!==c.state||c.link.getAttribute('href')!==c.href||c.link.href!==c.current)return null;
+    try{return new URL(linkUrl,c.page).href===c.current?c.url:null;}catch{return null;}
   }
   return {sync,reset,resolveContext,dispose:reset};
 }

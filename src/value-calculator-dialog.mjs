@@ -1,6 +1,7 @@
 import {installDateInputs} from './value-calculator-date-inputs.mjs';
 import {installCalendar} from './value-calculator-calendar.mjs';
-import {renderResultCard,placeholderResultCard,cardStyles} from './value-calculator-card.mjs';
+import {styles} from './value-calculator-styles.mjs';
+import {createPreview} from './value-calculator-preview.mjs';
 import {calculate, periods} from './value-calculator-core.mjs';
 import {currencies, searchCurrencies} from './value-calculator-currencies.mjs';
 import {localRate, validRate} from './value-calculator-rates.mjs';
@@ -29,7 +30,7 @@ ${field('trade','交易日期','date')}
 <div id="vc-live-rates"><p class="vc-rate-provider">来源：<a href="https://frankfurter.dev/" target="_blank" rel="noopener noreferrer">Frankfurter</a></p><div id="vc-rate-list"></div><p id="vc-rate-empty" class="vc-note">当前金额均为人民币，无需换算。</p><p class="vc-note" id="vc-rate-status" role="status"></p></div>
 <div id="vc-custom-rates" hidden><div class="vc-fields vc-default-fields">${currencySelect('defaultCurrency','币种','USD')}${field('defaultRate','1 USD = CNY','number','min="0" step="any"')}<p id="vc-custom-origin" class="vc-note"></p><div class="vc-default-save"><p id="vc-default-status" class="vc-note" role="status" aria-live="polite"></p><button id="vc-save-default" class="vc-save" type="button">保存汇率</button></div></div><p id="vc-custom-used" class="vc-note"></p></div>
 </div></details></form>
-<section class="vc-result" aria-label="计算结果"><div class="vc-result-content"><div class="vc-style-toolbar"><span id="vc-style-label">样式</span><div class="vc-style-options" role="group" aria-labelledby="vc-style-label">${cardStyles.map(({id,name})=>`<button type="button" data-card-style="${id}" aria-pressed="${id==='default'}">${name}</button>`).join('')}</div></div><div class="vc-image-stage"><img id="vc-result-image" alt="剩余价值计算结果图片" hidden><div id="vc-image-empty">填写 VPS 信息后生成图片</div></div><div class="vc-result-bottom"><div class="vc-result-actions"><div><button class="vc-clear" type="button"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 5h14M7 5V3h6v2M5 5l1 12h8l1-12M8 8v6m4-6v6"/></svg><span>清空</span></button></div><div class="vc-export-actions"><button type="button" class="vc-save" id="vc-save-image" disabled><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10 2v10m-4-4 4 4 4-4M3 12v5h14v-5"/></svg><span>保存图片</span></button><button type="button" class="vc-primary" id="vc-insert-image" disabled><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 3v7a3 3 0 0 0 3 3h9m-4-4 4 4-4 4"/></svg><span id="vc-insert-label">插入回复</span></button></div></div><div class="vc-result-feedback"><div class="vc-upload-row"><p id="vc-upload-status" class="vc-note" role="status"></p><button type="button" class="vc-link-button" id="vc-authorize" hidden>去授权</button></div><p class="vc-status" role="status" aria-live="polite" id="vc-status"></p></div></div><div class="vc-sr"><div class="vc-summary-grid"><div><h3>剩余价值 <span>CNY</span></h3><div class="vc-total"><small>¥</small><span id="vc-value">—</span></div><p class="vc-original" id="vc-original"></p></div><div><h3 id="vc-final-label">最终交易金额 · 不含中介费</h3><strong class="vc-total" id="vc-final-price">—</strong></div></div><div class="vc-metrics"><span>剩余 <strong id="vc-left">—</strong></span></div></div></div></section>
+<section class="vc-result" aria-label="计算结果"><div class="vc-result-content"><div class="vc-style-toolbar"><span id="vc-style-label" class="vc-sr">卡片样式</span><div class="vc-style-options" role="group" aria-labelledby="vc-style-label">${styles.map(({id,name})=>`<button type="button" data-card-style="${id}" aria-pressed="${id==='default'}"><i aria-hidden="true"></i>${name}</button>`).join('')}</div></div><div class="vc-image-stage"><canvas id="vc-result-image" role="img" aria-label="剩余价值计算结果图片" hidden></canvas><div id="vc-image-empty">填写 VPS 信息后生成图片</div></div><div class="vc-result-bottom"><div class="vc-result-actions"><div><button class="vc-clear" type="button"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 5h14M7 5V3h6v2M5 5l1 12h8l1-12M8 8v6m4-6v6"/></svg><span>清空</span></button></div><div class="vc-format"><label class="vc-check"><input type="checkbox" id="vc-animated" checked autocomplete="off">动效 GIF</label></div><div class="vc-export-actions"><button type="button" class="vc-save" id="vc-save-image" disabled><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10 2v10m-4-4 4 4 4-4M3 12v5h14v-5"/></svg><span>保存 GIF</span></button><button type="button" class="vc-primary" id="vc-insert-image" disabled><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 3v7a3 3 0 0 0 3 3h9m-4-4 4 4-4 4"/></svg><span id="vc-insert-label">插入回复</span></button></div></div><div class="vc-result-feedback"><div class="vc-upload-row"><p id="vc-upload-status" class="vc-note" role="status"></p><button type="button" class="vc-link-button" id="vc-authorize" hidden>去授权</button></div><p class="vc-status" role="status" aria-live="polite" id="vc-status"></p></div></div><div class="vc-sr"><div class="vc-summary-grid"><div><h3>剩余价值 <span>CNY</span></h3><div class="vc-total"><small>¥</small><span id="vc-value">—</span></div><p class="vc-original" id="vc-original"></p></div><div><h3 id="vc-final-label">最终交易金额 · 不含中介费</h3><strong class="vc-total" id="vc-final-price">—</strong></div></div><div class="vc-metrics"><span>剩余 <strong id="vc-left">—</strong></span></div></div></div></section>
 </div>
 
 <div class="vc-currency-picker" hidden><div id="vc-currency-list" role="listbox" aria-label="币种"></div><p class="vc-currency-empty" hidden>未找到币种</p></div>`;
@@ -38,10 +39,10 @@ const form=dialog.querySelector('form'), $=s=>dialog.querySelector(s);
 let disposed=false;
 let result,summary='',pricing='sale',remote=null,rateState='idle',overrides={},pickerTarget=null,filtered=[],activeOption=0;
 const customDrafts=new Map();let rateMode='live',customFeedback='',savingDefault=false,defaultsRevision=0,feeIds=[],nextFeeId=0;
-let imageStyle='default',imageBlob=null,displayedBlob=null,imageURL='',imageKey='',pendingImageKey='',imageRevision=0,returnTarget=launcher,editorContext=null,uploadState='unavailable',preflightRevision=0;
-const insertedURLs=new Set();
+let imageStyle='default',returnTarget=launcher,editorContext=null,uploadState='unavailable',preflightRevision=0;
+const preview=createPreview(dialog,syncUpload);
 let helperStatusObserver=null;
-let uploadLock=null;
+let uploadLock=null,insertTarget=null;
 
 const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;};
 const money=v=>Number.isFinite(v)?v.toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2}):'—';
@@ -110,7 +111,7 @@ function syncDefaultEditor(){
  $('#vc-custom-origin').hidden=!$('#vc-custom-origin').textContent;
  $('#vc-default-status').textContent=customFeedback||(rate.kind==='未保存'?'未保存':'');
 }
-function clear(){calendar.close();closePicker();form.reset();feeIds=[];nextFeeId=0;$('#vc-fee-list').replaceChildren();input('currency').value='USD';input('defaultCurrency').value='USD';pricing='sale';input('trade').value=today();input('expiry').value='';dateInputs.reset();customDrafts.clear();rateMode='live';customFeedback='';update();}
+function clear(){preview.resetFormat();calendar.close();closePicker();form.reset();feeIds=[];nextFeeId=0;$('#vc-fee-list').replaceChildren();input('currency').value='USD';input('defaultCurrency').value='USD';pricing='sale';input('trade').value=today();input('expiry').value='';dateInputs.reset();customDrafts.clear();rateMode='live';customFeedback='';update();}
 async function refreshRates(){if(rateState==='loading')return;rateState='loading';update();try{remote=await api({type:'value-rates:get'});rateState='ready';}catch{remote=null;rateState='error';}update();}
 function closePicker(){if(!pickerTarget)return;const trigger=$(`[data-currency="${pickerTarget}"]`);trigger.setAttribute('aria-expanded','false');trigger.removeAttribute('aria-activedescendant');trigger.value=label(input(pickerTarget).value);trigger.title=trigger.value;$('.vc-currency-picker').hidden=true;pickerTarget=null;}
 function chooseCurrency(code){
@@ -172,34 +173,16 @@ $('#vc-save-default').addEventListener('click',async e=>{
  }catch{if(!disposed&&input('defaultCurrency').value===code)customFeedback='保存失败，请重试';}
  finally{savingDefault=false;if(!disposed)update();}
 });
-async function renderImage(){
- const v=values(),style=imageStyle,renderedResult=result;
+$('#vc-animated').addEventListener('change',renderImage);
+function renderImage(){
+ if(disposed||uploadLock||!dialog.open)return;
+ const v=values();
  const codes=[...new Set([v.currency,...v.fees.filter(fee=>Number(fee.amount)!==0).map(fee=>fee.currency)])];
  const notes=codes.map(code=>{const rate=Number(chosenRate(code).value);return `汇率 1 ${code} = ${validRate(rate)?decimal(rate):'—'} CNY`;});
- const key=JSON.stringify([v,renderedResult,notes,style]);
- if(key===pendingImageKey)return;
- const revision=++imageRevision,alt=renderedResult?summary.replaceAll('\n','；'):'VPS 剩余价值图片：尚未完成计算，未知数值以 — 显示';
- const current=$('#vc-result-image');
- if(key===imageKey&&imageURL&&current.src===imageURL){pendingImageKey='';imageBlob=displayedBlob;current.alt=alt;current.removeAttribute('aria-busy');$('#vc-save-image').disabled=!imageBlob;syncUpload();return;}
- pendingImageKey=key;imageBlob=null;$('#vc-save-image').disabled=true;current.setAttribute('aria-busy','true');syncUpload();
- // Only the first paint needs a synchronous placeholder; later frames keep the decoded image.
- if(!current.getAttribute('src')){current.dataset.style=style;current.src=placeholderResultCard(v,style);current.alt=alt;current.hidden=false;$('#vc-image-empty').hidden=true;}
- let nextURL='';
- try{
-  await new Promise(resolve=>requestAnimationFrame(resolve));if(revision!==imageRevision)return;
-  const blob=await renderResultCard(v,renderedResult,notes,style);if(revision!==imageRevision)return;
-  nextURL=URL.createObjectURL(blob);const next=new Image();next.id='vc-result-image';next.dataset.style=style;next.alt=alt;next.decoding='async';next.src=nextURL;
-  await next.decode();if(revision!==imageRevision){URL.revokeObjectURL(nextURL);return;}
-  const previousURL=imageURL;$('#vc-result-image').replaceWith(next);imageURL=nextURL;imageKey=key;displayedBlob=blob;imageBlob=blob;pendingImageKey='';
-  $('#vc-save-image').disabled=!imageBlob;syncUpload();
-  if(previousURL&&!insertedURLs.has(previousURL))URL.revokeObjectURL(previousURL);
- }catch{
-  if(nextURL)URL.revokeObjectURL(nextURL);if(revision!==imageRevision)return;
-  pendingImageKey='';$('#vc-result-image').removeAttribute('aria-busy');$('#vc-status').hidden=false;$('#vc-status').textContent='图片生成失败，请修改输入后重试';syncUpload();
- }
+ preview.render(v,result,notes,imageStyle,summary.replaceAll('\n','；'));
 }
 function syncUpload(){
- $('#vc-insert-image').disabled=!imageBlob||!['ready','failed'].includes(uploadState);
+ $('#vc-insert-image').disabled=!preview.ready||!['ready','failed'].includes(uploadState);
  $('#vc-insert-label').textContent=uploadState==='uploading'?'正在插入…':uploadState==='failed'?'重试插入':'插入回复';
  $('#vc-authorize').hidden=!['authorization','helper-authorization'].includes(uploadState);
  $('#vc-authorize').textContent=uploadState==='helper-authorization'?'去登录':'去授权';
@@ -209,7 +192,7 @@ function lockUpload(owner,locked){
  if(locked)uploadLock=owner;
  else if(uploadLock!==owner)return;
  else uploadLock=null;
- form.inert=locked;$('.vc-clear').disabled=locked;$('.vc-style-toolbar').inert=locked;
+ form.inert=locked;$('.vc-clear').disabled=locked;$('.vc-style-toolbar').inert=locked;$('#vc-animated').disabled=locked;
 }
 async function checkUpload(){
  const revision=++preflightRevision,p=editorContext;
@@ -228,7 +211,9 @@ function preflight(editor){
 }
 function open(editor=null,trigger=null){
  if(disposed||dialog.open)return;
- returnTarget=trigger;preflight(editor);dialog.showModal();$('#vc-price').focus({preventScroll:true});
+ if(editorContext)releaseEditor();
+ preview.resetFormat();returnTarget=trigger;preflight(editor);dialog.showModal();renderImage();$('#vc-price').focus({preventScroll:true});
+ insertTarget=editor?.matches('textarea')?editor:editor?.querySelector('textarea,[contenteditable="true"]');
  const revision=++defaultsRevision;
  void api({type:'value-rates:defaults'}).then(saved=>{if(disposed||revision!==defaultsRevision)return;overrides=saved;update();}).catch(()=>{});
  void refreshRates();
@@ -239,26 +224,53 @@ $('#vc-authorize').addEventListener('click',async e=>{
  catch{if(editorContext===p)$('#vc-upload-status').textContent='授权页面未能打开，请重试';}
  finally{$('#vc-authorize').disabled=false;}
 });
-$('#vc-save-image').addEventListener('click',e=>{
- if(!trusted(e)||!imageBlob)return;const link=document.createElement('a');link.href=imageURL;link.download=`VPS剩余价值-${input('trade').value||today()}${imageStyle==='default'?'':'-'+cardStyles.find(style=>style.id===imageStyle)?.name}.png`;document.body.append(link);link.click();link.remove();
+$('#vc-save-image').addEventListener('click',async e=>{
+ if(!trusted(e)||!preview.ready)return;
+ const url=await preview.exportImage();
+ if(!url||url!==preview.url||!dialog.open)return;
+ const link=document.createElement('a'),style=styles.find(s=>s.id===imageStyle);
+ link.href=url;
+ link.download=`VPS剩余价值-${input('trade').value||today()}-${style.name}.${preview.blob.type==='image/gif'?'gif':'png'}`;
+ document.body.append(link);link.click();link.remove();
 });
 $('#vc-insert-image').addEventListener('click',async e=>{
- if(!trusted(e)||!imageBlob||!['ready','failed'].includes(uploadState)||!editorContext)return;
- const p=editorContext,blob=imageBlob;uploadState='uploading';syncUpload();lockUpload(p,true);
- try{await uploads.uploadGenerated(p,blob,()=>dialog.open&&editorContext===p);if(editorContext===p){dialog.close();returnTarget?.closest('.md-editor,.message-input')?.querySelector('textarea')?.focus({preventScroll:true});}}
+ if(!trusted(e)||!preview.ready||!['ready','failed'].includes(uploadState)||!editorContext)return;
+ const p=editorContext;
+ lockUpload(p,true);uploadState='uploading';syncUpload();
+ try{
+  const url=await preview.exportImage();
+  if(!dialog.open||editorContext!==p)return;
+  if(!url||url!==preview.url||!preview.blob){uploadState='ready';syncUpload();return;}
+  await uploads.uploadGenerated(p,preview.blob,()=>dialog.open&&editorContext===p&&preview.url===url);
+  if(dialog.open&&editorContext===p){
+   // A successful insertion returns to the editor. Only cancellation restores the launcher.
+   const input=insertTarget;
+   returnTarget=null;dialog.close();
+   if(input?.isConnected)input.focus({preventScroll:true});
+  }
+ }
  catch(error){
   if(editorContext!==p)return;
   uploadState=error.message==='auth'?'authorization':error.message==='expired'?'changed':['helper-authorization','helper-pending','helper-uncertain','helper'].includes(error.message)?error.message:'failed';syncUpload();
   if(uploadState==='failed')$('#vc-upload-status').textContent=({limit:'上传限流或额度已满，图片已保留',file:'图片超过上传大小限制，请保存到本地',network:'未收到上传结果，请先核对图床上传历史',timeout:'上传超时，请先核对图床上传历史',duplicate:'此次上传已受理，请先核对图床上传历史'})[error.message]||'上传未完成，图片已保留';
- }finally{lockUpload(p,false);}
+ }finally{lockUpload(p,false);if(dialog.open&&editorContext===p)renderImage();}
 });
 const wake=()=>{if(dialog.open&&editorContext&&uploadState!=='uploading')void checkUpload();};window.addEventListener('focus',wake);
 $('.vc-close').addEventListener('click',()=>dialog.close());dialog.addEventListener('cancel',e=>{if(pickerTarget){e.preventDefault();closePicker();}});
 dialog.addEventListener('click',e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close();}});
-dialog.addEventListener('close',()=>{closePicker(false);calendar.close();helperStatusObserver?.disconnect();preflightRevision++;lockUpload(editorContext,false);uploads.releaseGenerated(editorContext);editorContext=null;returnTarget?.focus({preventScroll:true});});$('.vc-clear').addEventListener('click',clear);
+function releaseEditor(){
+ helperStatusObserver?.disconnect();preflightRevision++;
+ lockUpload(editorContext,false);uploads.releaseGenerated(editorContext);
+ editorContext=null;insertTarget=null;preview.resetFormat();
+}
+dialog.addEventListener('close',()=>{
+ if(dialog.open||disposed)return;
+ closePicker(false);calendar.close();releaseEditor();returnTarget?.focus({preventScroll:true});
+});
+$('.vc-clear').addEventListener('click',clear);
 for(const select of form.querySelectorAll('select')){const wrap=document.createElement('div');wrap.className='vc-select';select.before(wrap);wrap.append(select);}
 const dateInputs=installDateInputs(dialog);
 const calendar=installCalendar(dialog,{beforeOpen:closePicker});
 clear();
-return {open,close:()=>dialog.close(),get dialog(){return dialog;},get result(){return result;},get imageBlob(){return imageBlob;},get uploadState(){return uploadState;},destroy(){dialog.close();disposed=true;calendar.destroy();helperStatusObserver?.disconnect();preflightRevision++;imageRevision++;uploads.releaseGenerated(editorContext);window.removeEventListener('focus',wake);window.removeEventListener('resize',closePicker);if(imageURL)URL.revokeObjectURL(imageURL);dialog.remove();}};
+return {open,close:()=>dialog.close(),get dialog(){return dialog;},get result(){return result;},get imageBlob(){return preview.blob;},get uploadState(){return uploadState;},destroy(){dialog.close();disposed=true;calendar.destroy();releaseEditor();preview.destroy();window.removeEventListener('focus',wake);window.removeEventListener('resize',closePicker);dialog.remove();}};
 }

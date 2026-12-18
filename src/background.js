@@ -200,9 +200,11 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
     },error=>respond({ok:false,error:error.message}));return true;
   }
   if(message?.type==='early-title:get'||message?.type==='early-title:remember'){
-    if(!earlyTitleSender(sender,chrome.runtime.id,message.id) || sender.tab.incognito){respond({ok:false});return;}
-    const task=message.type==='early-title:get'?earlyTitles.get(message.id):earlyTitles.remember(message.id,message.record);
-    task.then(data=>respond({ok:true,data}),()=>respond({ok:false}));return true;
+    earlyTitleAllowed(sender,chrome.runtime.id,message.id,(...args)=>chrome.tabs.sendMessage(...args)).then(async allowed=>{
+      if(!allowed)return {ok:false};
+      const data=await (message.type==='early-title:get'?earlyTitles.get(message.id):earlyTitles.remember(message.id,message.record));
+      return {ok:true,data};
+    }).then(respond,()=>respond({ok:false}));return true;
   }
   if(message?.type==='rulings:get'){
     const scope=rulingsScope(sender,chrome.runtime.id,message.account);

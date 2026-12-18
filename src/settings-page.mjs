@@ -38,7 +38,11 @@ async function appliedBackup(result){
   historyAdapter=searchRecordsAdapter(api,{backupGeneration});
  }
  try{
- if(result?.mode!=='merge-tags')domainsDraft=domainsBase='';
+ if(result?.mode!=='merge-tags'){
+  // The immediate refresh below supersedes the storage change from this import.
+  window.clearTimeout(refreshTimer);
+  domainsDraft=domainsBase='';
+ }
  if(result?.mode==='merge-tags')await Promise.all([request({type:'quick-phrases:get'}),previousHistory.get()]);
  else if(!await refresh())return;
  if(result?.success&&typeof result.backupGeneration==='string'){

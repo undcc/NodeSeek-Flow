@@ -14,15 +14,33 @@ export function replyDock(doc){
     const host=node.parentElement.matches('#editor[data-v-app]')?node.parentElement:node;
     return {node,tabs,host};
   }
+  function rememberInput({target}){
+    dock.input=target.matches('textarea,[contenteditable="true"]')?target:null;
+  }
+  function forgetInput({target}){
+    const d=dock;
+    // A removed row may blur the editor before the list observer runs.
+    win.queueMicrotask(()=>{
+      if(d===dock&&d.input===target&&target.isConnected&&doc.activeElement!==target)d.input=null;
+    });
+  }
   function restore(focus=false){
     if(frame)win.cancelAnimationFrame(frame);frame=0;
     editorChanges.disconnect();pendingScroll=null;
     if(!dock)return;const d=dock;dock=null;
+    d.host.removeEventListener('focusin',rememberInput);
+    d.host.removeEventListener('focusout',forgetInput);
     quick?.setAttribute('aria-expanded','false');
     d.cancel.remove();d.host.classList.remove('flow-reply-dock','flow-dock-floating');d.host.style.removeProperty('--flow-dock-left');d.host.style.removeProperty('--flow-dock-width');
-    if(d.anchor.isConnected){if(d.host.isConnected)d.anchor.replaceWith(d.host);else d.anchor.remove();}
-    else d.anchor.remove();
+    // A refreshed list may detach the row with the only editor still inside it.
+    const detached=!d.row.isConnected&&d.row.contains(d.host)&&d.host.contains(d.node)&&
+      d.path===win.location.pathname&&d.account===account()&&d.main.contains(d.anchor)&&
+      !d.main.querySelector('#editor,.md-editor');
     d.space.remove();
+    // Moving an already positioned editor would blur the active input.
+    if(d.anchor.isConnected&&d.anchor.nextSibling!==d.host&&(d.host.isConnected||detached))d.anchor.replaceWith(d.host);
+    else d.anchor.remove();
+    if(detached&&d.input?.isConnected&&d.host.contains(d.input)&&doc.activeElement===doc.body)d.input.focus({preventScroll:true});
     if(focus===true&&d.trigger.isConnected)d.trigger.focus({preventScroll:true});
   }
   function layout(){
@@ -36,10 +54,37 @@ export function replyDock(doc){
     if(floating){const r=d.main.getBoundingClientRect(),nav=preview&&doc.querySelector('#fast-nav-button-group')?.getBoundingClientRect();const width=nav?.width?Math.min(r.width,Math.max(0,nav.left-r.left-12)):r.width;d.host.style.setProperty('--flow-dock-left',r.left+'px');d.host.style.setProperty('--flow-dock-width',width+'px');}
     d.space.sync(floating);
   }
+  function writingField(node){
+    const area=node.querySelector('#cm-editor-wrapper')||node,cm=area.querySelector('.CodeMirror');
+    return cm?cm.querySelector('textarea,[contenteditable="true"]'):area.querySelector('.cm-content,textarea');
+  }
+  function focusReply(position){
+    const d=dock,action=position?.action;
+    if(!d||!action)return;
+    // Vue may reveal the writing pane only after the current click finishes.
+    if(d.node.querySelector('#cm-editor-wrapper')?.style.display==='none')return;
+    position.action=null;
+    const {event,input,shortcut}=action,active=doc.activeElement;
+    if(event.defaultPrevented||!input?.isConnected||input.disabled||input.readOnly||!d.trigger.isConnected||
+      d.account!==account()||d.path!==win.location.pathname||editor()?.node!==d.node||writingField(d.node)!==input||
+      (active!==doc.body&&active!==input&&!d.trigger.contains(active)))return;
+    if(!shortcut){
+      const cm=input.closest('.CodeMirror');
+      if(cm)cm.dispatchEvent(new win.Event('flow-reply-end',{bubbles:true}));
+      else if(input.tagName==='TEXTAREA'&&input.selectionStart===input.selectionEnd)input.setSelectionRange(input.textLength,input.textLength);
+    }
+    input.focus({preventScroll:true});
+  }
+  function afterClick(event){
+    if(pendingScroll?.action?.event===event)focusReply(pendingScroll);
+  }
   function schedule(){if(dock&&!frame)frame=win.requestAnimationFrame(()=>{
     frame=0;layout();const position=pendingScroll;pendingScroll=null;
     // One correction after native @/quote insertion and focus; never lock later user scrolling.
     if(dock&&position&&position.floating===!!desktop?.matches){
+      // Some native menu handlers stop propagation before the document bubble phase.
+      focusReply(position);
+      if(!dock)return;
       const target=position.floating?position.scroll:inlineReplyPosition(win,dock.row,dock.host,position.rowTop,doc.querySelector('#nsk-head')?.getBoundingClientRect().bottom||0);
       win.scrollTo({...target,behavior:'instant'});
     }
@@ -70,6 +115,9 @@ export function replyDock(doc){
       found.host.before(anchor);cancel.type='button';cancel.className='flow-dock-cancel';cancel.dataset.flowOwned='';cancel.textContent='取消停靠';
       cancel.addEventListener('click',()=>restore(true));found.tabs.append(cancel);
       dock={...found,anchor,cancel,main,row,trigger,space:replyDockSpace(doc,found.host,anchor),path:win.location.pathname,account:account()};found.host.classList.add('flow-reply-dock');
+      found.host.addEventListener('focusin',rememberInput);
+      found.host.addEventListener('focusout',forgetInput);
+      if(found.host.contains(doc.activeElement))rememberInput({target:doc.activeElement});
       quick?.setAttribute('aria-expanded','true');
       editorChanges.observe(found.node.querySelector('#editor-body')||found.node,{attributes:true,attributeFilter:['class']});
     }else{dock.row=row;dock.trigger=trigger;}
@@ -80,14 +128,15 @@ export function replyDock(doc){
         if(!alreadyFloating&&isComment)position.top=win.scrollY+revealOffset(row);
         pendingScroll={floating:true,scroll:position};
       }else pendingScroll={floating:false,rowTop};
-      if(shortcut){
-        const contentTab=[...found.tabs.querySelectorAll('.tab-option')].find(n=>n.textContent.trim()==='内容');
-        if(found.node.querySelector('#cm-editor-wrapper')?.style.display==='none')contentTab?.click();
-        found.node.querySelector('.CodeMirror textarea,textarea,.cm-content')?.focus({preventScroll:true});
-      }
+      const hidden=found.node.querySelector('#cm-editor-wrapper')?.style.display==='none';
+      if(hidden)
+        [...found.tabs.querySelectorAll('.tab-option')].find(n=>n.textContent.trim()==='内容')?.click();
+      const input=writingField(found.node);
+      if(shortcut&&!hidden)input?.focus({preventScroll:true});
+      else if(dock&&pendingScroll)pendingScroll.action={event:e,input,shortcut};
       schedule();
     }
-    // NS still inserts @/quotes, focuses and submits; no preventDefault/stopPropagation.
+    // NS owns insertion and submission.
   }
   function escape(e){if(!dock||e.key!=='Escape'||e.isComposing||doc.querySelector('dialog[open],[aria-modal="true"]')||!dock.host.contains(e.target))return;e.preventDefault();restore(true);}
   function syncQuick(){
@@ -103,10 +152,10 @@ export function replyDock(doc){
   }
   function sync(){
     if(doc.documentElement.dataset.flowReplyDock==='off'||!doc.location.pathname.startsWith('/post-')){reset();return;}
-    if(!active){active=true;doc.addEventListener('flow-discussion-undock',restore);doc.addEventListener('click',click,true);doc.addEventListener('keydown',escape);win.addEventListener('wheel',clearPendingScroll,{passive:true});win.addEventListener('touchstart',clearPendingScroll,{passive:true});win.addEventListener('resize',schedule);win.addEventListener('popstate',restore);desktop?.addEventListener?.('change',schedule);win.visualViewport?.addEventListener('resize',schedule);}
+    if(!active){active=true;doc.addEventListener('flow-discussion-undock',restore);doc.addEventListener('click',click,true);doc.addEventListener('click',afterClick);doc.addEventListener('keydown',escape);win.addEventListener('wheel',clearPendingScroll,{passive:true});win.addEventListener('touchstart',clearPendingScroll,{passive:true});win.addEventListener('resize',schedule);win.addEventListener('popstate',restore);desktop?.addEventListener?.('change',schedule);win.visualViewport?.addEventListener('resize',schedule);}
     syncQuick();
     if(dock){if(editor()?.node!==dock.node)restore();else layout();}
   }
-  function reset(){restore();quick?.remove();quick=null;doc.removeEventListener('flow-discussion-undock',restore);doc.removeEventListener('click',click,true);doc.removeEventListener('keydown',escape);win.removeEventListener('wheel',clearPendingScroll);win.removeEventListener('touchstart',clearPendingScroll);win.removeEventListener('resize',schedule);win.removeEventListener('popstate',restore);desktop?.removeEventListener?.('change',schedule);win.visualViewport?.removeEventListener('resize',schedule);active=false;}
+  function reset(){restore();quick?.remove();quick=null;doc.removeEventListener('flow-discussion-undock',restore);doc.removeEventListener('click',click,true);doc.removeEventListener('click',afterClick);doc.removeEventListener('keydown',escape);win.removeEventListener('wheel',clearPendingScroll);win.removeEventListener('touchstart',clearPendingScroll);win.removeEventListener('resize',schedule);win.removeEventListener('popstate',restore);desktop?.removeEventListener?.('change',schedule);win.visualViewport?.removeEventListener('resize',schedule);active=false;}
   return {sync,reset};
 }

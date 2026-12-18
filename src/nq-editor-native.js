@@ -13,6 +13,6 @@
   const old=snapshots.get(node);if(old?.id!==m.id||old.href!==location.href||!cm.isClean(old.generation))return;
   if(m.op==='check'){event.preventDefault();return;}
   if(m.op!=='insert'||typeof m.text!=='string'||m.text.length>1048576||!m.text.startsWith(':::: tabs')||!node.getClientRects().length)return;
-  cm.replaceRange(m.text,old.from,old.to,'flow-nq-import');snapshots.delete(node);cm.focus();event.preventDefault();
+  cm.replaceRange(m.text,old.from,old.to,'flow-nq-import');snapshots.delete(node);event.preventDefault();
  });
 })();

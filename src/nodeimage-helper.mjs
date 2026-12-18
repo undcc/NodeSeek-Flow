@@ -8,14 +8,24 @@ export function helperImageState(root){
 
 export function helperImageUploads(doc){
  const w=doc.defaultView,jobs=new WeakMap();
- function start(input,blob,{id,command,valid,insert=true}){
-  if(jobs.has(input))throw Error('duplicate');
+ // Message uploads share one helper writer, even across different dialogs.
+ let messageJob=null;
+ const busy=input=>jobs.has(input)||!!(messageJob&&input.closest('.message-input'));
+ function start(input,blob,{id,command,valid,insert=true,original=false}){
+  if(busy(input))throw Error('duplicate');
   const status=input.closest('.md-editor,.message-input')?.querySelector('#nodeimage-status');
-  if(!status||!command('helper-watch'))throw Error('helper');
+  if(!status||!command(original?'helper-file-watch':'helper-watch'))throw Error('helper');
   let resolve,reject,settled=false,finished=false,timer,observer,reader;
   const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});
   const settle=(error,result)=>{if(settled)return;settled=true;error?reject(Error(error)):resolve(result);};
-  const cleanup=()=>{if(finished)return;finished=true;w.clearTimeout(timer);observer?.disconnect();if(reader?.readyState===1)reader.abort();input.removeEventListener('flow-ni-helper-result',result);command('helper-unwatch');jobs.delete(input);};
+  const cleanup=()=>{
+    if(finished)return;
+    finished=true;w.clearTimeout(timer);observer?.disconnect();if(reader?.readyState===1)reader.abort();
+    input.removeEventListener('flow-ni-helper-result',result);
+    if(!command('helper-unwatch'))input.dispatchEvent(new w.CustomEvent('flow-ni-helper-stop',{detail:id}));
+    jobs.delete(input);
+    if(messageJob===job)messageJob=null;
+  };
   const result=event=>{
    let data;try{data=JSON.parse(event.detail);}catch{return;}if(data.id!==id)return;
    cleanup();if(settled)return;
@@ -25,16 +35,26 @@ export function helperImageUploads(doc){
    if(insert&&!command('insert',url.href)){settle('expired');return;}
    settle(null,{url:url.href});
   };
-  const failed=()=>{
-   if(!status.classList.contains('error'))return;
-   cleanup();settle(valid()?'helper-failed':'expired');
+  const feedback=()=>{
+   if(status.classList.contains('error')){cleanup();settle(valid()?'helper-failed':'expired');}
+   else if(original&&status.classList.contains('success')&&/上传成功/.test(status.textContent)){
+     // The synchronous editor write queues its result before the success notice.
+     w.queueMicrotask(()=>{if(!finished){cleanup();settle('helper-missing');}});
+   }
   };
   const job={promise,uncertain:false,cancel:()=>settle('expired')};jobs.set(input,job);
+  if(input.closest('.message-input'))messageJob=job;
   input.addEventListener('flow-ni-helper-result',result);
-  observer=new w.MutationObserver(failed);observer.observe(status,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['class']});
+  observer=new w.MutationObserver(feedback);observer.observe(status,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['class']});
   // An unresolved upload keeps its insertion guard, including after closing the dialog.
   timer=w.setTimeout(()=>{job.uncertain=true;settle('helper-uncertain');},120000);
   try{
+   if(original){
+     const transfer=new w.DataTransfer();transfer.items.add(blob);
+     const event=new w.DragEvent('flow-ni-helper-file',{cancelable:true,dataTransfer:transfer});
+     if(!valid()||input.dispatchEvent(event)||!status.classList.contains('info'))throw Error('helper');
+     return job;
+   }
    reader=new w.FileReader();
    reader.onerror=()=>{cleanup();settle('helper');};
    reader.onload=()=>{
@@ -46,5 +66,5 @@ export function helperImageUploads(doc){
   }catch{cleanup();settle('helper');}
   return job;
  }
- return {start,busy:input=>jobs.has(input)};
+ return {start,busy};
 }

@@ -29,10 +29,13 @@ export function affiliateBackground(api){
     await api.storage.session.set({[key]:{nonce:message.nonce,expiresAt:message.expiresAt,documentId:sender.documentId}});
     return {};
   }
+  function queueContext(task){
+    const job=contextQueue.then(task);
+    contextQueue=job.catch(()=>{});
+    return job;
+  }
   async function message(message,sender){
-    if(message?.type==='affiliate:context'){
-      const job=contextQueue.then(()=>register(message,sender));contextQueue=job.catch(()=>{});return job;
-    }
+    if(message?.type==='affiliate:context')return queueContext(()=>register(message,sender));
     if(!popupSender(sender))throw Error('AFF 设置来源无效');
     return store.dispatch(message);
   }
@@ -40,11 +43,14 @@ export function affiliateBackground(api){
     if(info.menuItemId!==menuId||!Number.isInteger(tab?.id))return;
     const frameId=info.frameId??0,key=keyFor(tab.id,frameId);let context;
     try{
-      await contextQueue;
-      context=(await api.storage.session.get(key))[key];
-      await api.storage.session.remove(key);
-      if(!context||context.expiresAt<Date.now())throw Error('链接已过期，请重新右键选择');
+      context=await queueContext(async()=>{
+        const saved=(await api.storage.session.get(key))[key];
+        if(saved)await api.storage.session.remove(key);
+        return saved;
+      });
       const p=await preferences();if(!p.enabled)throw Error('AFF 清理已关闭，请直接打开链接');
+      if(!context)throw Error('无法确认链接，请重新右键选择');
+      if(context.expiresAt<=Date.now())throw Error('链接已过期，请重新右键选择');
       const reply=await api.tabs.sendMessage(tab.id,{type:'affiliate:resolve-context',nonce:context.nonce,linkUrl:info.linkUrl},{documentId:context.documentId});
       if(!reply?.url)throw Error('链接已变化，请重新右键选择');
       const url=new URL(reply.url);if(!['http:','https:'].includes(url.protocol)||url.username||url.password)throw Error('链接格式无效');

@@ -282,7 +282,7 @@ html[data-flow-style][data-flow-page="post"] .comments .flow-reply-actions .menu
 html[data-flow-style][data-flow-page="post"] .comments .flow-reply-actions .flow-icon-action svg{width:16px;height:16px}
 @media(min-width:601px) and (hover:hover) and (pointer:fine){
  html[data-flow-style][data-flow-page="post"] .comments .flow-secondary-action{opacity:0;pointer-events:none}
- html[data-flow-style][data-flow-page="post"] .comments .content-item:is(:hover,:focus-within)>.nsk-content-meta-info .flow-secondary-action{opacity:1;pointer-events:auto}
+ html[data-flow-style][data-flow-page="post"] .comments .content-item:is(:hover,:has(:focus-visible))>.nsk-content-meta-info .flow-secondary-action{opacity:1;pointer-events:auto}
 }
 @media(max-width:600px){
  html[data-flow-style][data-flow-page="post"] .comments .nsk-content-meta-info{flex-wrap:wrap}

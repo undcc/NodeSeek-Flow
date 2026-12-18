@@ -61,7 +61,7 @@
    if(!['initial','opening','selecting','selected','submitting'].includes(stage))return;
    stage='export-authorizing';const allowed=await permit('export');if(done)return;if(!allowed){fail('导入任务已取消。');return;}
    if(!copy.isConnected||copy.disabled){fail('NQ 导出按钮已变化。');return;}
-   stage='exporting';observer.disconnect();capture();emit('progress',{message:'正在生成官方格式和报告图片…'});copy.click();
+   stage='exporting';observer.disconnect();capture();emit('progress',{message:'正在生成官方格式…'});copy.click();
   }catch{fail('NQ 页面操作未完成。');}finally{busy=false;if(rerun){rerun=false;schedule();}}
  }
  function schedule(){if(queued||done)return;queued=true;queueMicrotask(()=>{queued=false;void inspect();});}

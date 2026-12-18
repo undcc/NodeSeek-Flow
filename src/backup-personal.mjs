@@ -6,6 +6,8 @@ import {bookmarkFields} from './comment-bookmarks-store.mjs';
 import {cbCheckSnapshot} from './bookmark-snapshot.mjs';
 import {recentEntry,RECENT_HISTORY_LIMIT} from './recent-history-core.mjs';
 import {messageArchiveBackupParse} from './message-archive-worker.mjs';
+import {BROWSING_TIME_KEY} from './browsing-time-core.mjs';
+import {browsingTimeBackup} from './browsing-time-store.mjs';
 const bpScope=(s,guest=false)=>typeof s==='string'&&new RegExp('^https://(?:www\\.)?nodeseek\\.com\\|'+(guest?'(?:guest|[1-9]\\d{0,15})':'[1-9]\\d{0,15}')+'$').test(s);
 const bpNumber=n=>Number.isSafeInteger(n)&&n>=0;
 function bpObject(v){if(!v||typeof v!=='object'||Array.isArray(v))throw Error('个人数据格式无效');return v;}
@@ -42,6 +44,9 @@ function bpRecent(raw){
 const bpEmpty=()=>({version:1,revision:0,scopes:{}});
 const bpByPrefix=(raw,prefix)=>Object.fromEntries(Object.entries(raw).filter(([k])=>k.startsWith(prefix)).map(([k,v])=>[k.slice(prefix.length),v]));
 export const BACKUP_PERSONAL_MODULES=Object.freeze([
+ {id:'browsingTime',writer:'browsing-time-store.mjs',key:BROWSING_TIME_KEY,version:1,optional:true,
+  read(raw,bodies,archives,time){return browsingTimeBackup.read(raw[this.key],time);},parse:browsingTimeBackup.parse,
+  patch(data,current,time,uuid){return browsingTimeBackup.patch(data,current[this.key],time,uuid);}},
  {id:'privateMessages',writer:'message-archive-store.mjs',version:1,optional:true,async read(raw,bodies,archives){return archives?archives.backup():[];},parse:messageArchiveBackupParse,patch:()=>({})},
  {id:'bookmarks',writer:'comment-bookmarks-store.mjs',prefix:'flowCommentBookmarksV1:',version:1,
   async read(raw,bodies){const accounts=bpAccounts(bpByPrefix(raw,this.prefix),bpBookmarkState),snapshots=[];for(const [scope,s]of Object.entries(accounts))for(const e of s.entries)if(e.full===1){const key=[scope,e.postId,e.commentId],data=await bodies.get(key);if(!data)throw Error('收藏正文缺失，请保留本地数据并重试');snapshots.push({key,data});}return this.parse({accounts,snapshots});},
@@ -58,19 +63,19 @@ export const BACKUP_PERSONAL_MODULES=Object.freeze([
  {id:'recentHistory',writer:'recent-history-store.mjs',key:'flowRecentHistoryV1',version:1,read(raw){return this.parse(raw[this.key]??bpEmpty());},parse:bpRecent,patch:data=>({flowRecentHistoryV1:data})}
 ]);
 export function backupPersonalKey(key){return BACKUP_PERSONAL_MODULES.some(m=>m.key===key||m.prefix&&key.startsWith(m.prefix));}
-export async function backupPersonalSnapshot(raw,bodies,archives){const data={};for(const m of BACKUP_PERSONAL_MODULES)data[m.id]={version:m.version,data:await m.read(raw,bodies,archives)};return data;}
+export async function backupPersonalSnapshot(raw,bodies,archives,time=Date.now()){const data={};for(const m of BACKUP_PERSONAL_MODULES)data[m.id]={version:m.version,data:await m.read(raw,bodies,archives,time)};return data;}
 export function backupPersonalDecode(raw){
  configurationObject(raw,BACKUP_PERSONAL_MODULES.map(m=>m.id));const result={};
  for(const m of BACKUP_PERSONAL_MODULES){const r=raw[m.id];if(r===undefined&&m.optional)continue;configurationObject(r,['version','data']);if(r.version!==m.version)throw Error('个人数据版本不受支持');result[m.id]={version:m.version,data:m.parse(r.data)};}
  return result;
 }
-export function backupPersonalPatch(data,current,now=Date.now()){
- const patch={};for(const m of BACKUP_PERSONAL_MODULES)if(data[m.id])Object.assign(patch,m.patch(data[m.id].data));
+export function backupPersonalPatch(data,current,now=Date.now(),uuid=()=>crypto.randomUUID()){
+ const patch={};for(const m of BACKUP_PERSONAL_MODULES)if(data[m.id])Object.assign(patch,m.patch(data[m.id].data,current,now,uuid));
  let revision=0;for(const [k,v]of Object.entries({...current,...patch}))if(backupPersonalKey(k)&&bpNumber(v?.revision))revision=Math.max(revision,v.revision);
  for(const [k,v]of Object.entries(current))if(backupPersonalKey(k)&&bpNumber(v?.revision))revision=Math.max(revision,v.revision);
  revision++;if(!Number.isSafeInteger(revision))throw Error('个人数据修订号已超出范围');
  for(const m of BACKUP_PERSONAL_MODULES)if(m.prefix)for(const k of Object.keys(current))if(k.startsWith(m.prefix)&&!Object.hasOwn(patch,k))patch[k]={version:1,revision,entries:[]};
- for(const v of Object.values(patch))v.revision=revision;
+ for(const v of Object.values(patch))if(Object.hasOwn(v,'revision'))v.revision=revision;
  for(const rows of Object.values(patch.flowUserTagsV1.scopes))for(const e of rows)e.revision=revision;
  // Preserve imported timestamps; fence stale writes separately.
  patch.flowRecentHistoryV1.clearedAt=now;

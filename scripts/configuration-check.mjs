@@ -10,7 +10,6 @@ export const CONFIGURATION_WRITERS=Object.groupBy(CONFIGURATION_MODULES,m=>m.wri
 const otherWriters={
  'message-archive-db.mjs':'account-scoped private message bodies registered in portable personal backups',
  'message-request-queue.mjs':'same-origin private-message request pacing and cooldown only; no message body or credential',
- 'browsing-time-store.mjs':'account-scoped local browsing durations retained only for today and yesterday; excluded from portable backups and preference reset',
  'nodeimage-worker.mjs':'account-scoped local credentials in a separate extension database; Base64 encoding only; excluded from configuration, personal backups and restore journals',
  'update-notice-worker.mjs':'device-local release delivery baseline/read receipts; no user content/settings; retained across reset/backup import, excluded from portable backups',
  'first-action-hints-store.mjs':'account-scoped UI delivery receipts; no user content/settings; retained across upgrades/reset/backup import, excluded from portable backups',

@@ -13,6 +13,7 @@ export function nodeImageEditors(doc,{EditorObserver=doc.defaultView.MutationObs
 
  const editable=n=>!!n&&!n.closest('.markHtml-wrapper,.flow-nq-terminal,.xterm')&&visible(n)&&!n.disabled&&!n.readOnly;
  const route=()=>w.location.href;
+ const transientStatus=status=>/上传成功|上传中|正在上传|重试上传/.test(status.textContent);
  function helper(root,input){
    const marker=root.querySelector('#nodeimage-toolbar-container,.nodeimage-toolbar-container')||root.querySelector(markers),any=doc.querySelector(markers);
    if(!marker&&!any)return null;
@@ -56,8 +57,19 @@ export function nodeImageEditors(doc,{EditorObserver=doc.defaultView.MutationObs
  }
  function context(a){return route()+'|'+account()+'|'+version+'|'+(a.root.closest('.flow-reply-dock')?'dock':'');}
  function currentEditor(a,p){return active&&entries.get(a.root)===a&&a.input.isConnected&&a.bar.isConnected&&editable(a.input)&&p.ctx===context(a);}
- function valid(a,p){return currentEditor(a,p)&&!helper(a.root,a.input)&&!externalOnly();}
+ function valid(a,p){
+   if(!currentEditor(a,p))return false;
+   const h=helper(a.root,a.input);
+   if(!p.helper)return !h&&!externalOnly();
+   return a.pending===p&&w.document===doc&&a.input.ownerDocument===doc&&a.root.contains(a.input)&&a.root.contains(a.status)&&h?.btn===p.helper&&
+     a.input.closest('dialog')===p.dialog&&(!p.dialog||p.dialog.open)&&!a.root.closest('.flow-conversation-pending,.flow-system-notifications');
+ }
  function paint(a,msg='',actions=[],state=''){
+   if(a.status){
+     w.clearTimeout(a.notice);
+     a.status.hidden=!!msg||transientStatus(a.status);
+     if(msg&&!a.pending&&state!=='failed')a.notice=w.setTimeout(()=>{if(!a.pending)paint(a);},2000);
+   }
    a.bar.classList.toggle('flow-ni-auth',state==='auth');
    a.message.textContent=msg;
    a.message.dataset.state=state||(msg==='图片上传中…'?'uploading':msg==='图片已插入'||msg==='图片已就绪'?'success':msg?'notice':'');
@@ -92,7 +104,7 @@ export function nodeImageEditors(doc,{EditorObserver=doc.defaultView.MutationObs
    const resize=w.ResizeObserver?new w.ResizeObserver(update):null;resize?.observe(n);
    a.progress={update,stop(){controller.abort();resize?.disconnect();if(frame)w.cancelAnimationFrame(frame);label.remove();n.classList.remove('flow-ni-plain-pending');for(const [k,v,p]of original){if(v)n.style.setProperty(k,v,p);else n.style.removeProperty(k);}if(!hadStyle&&!n.style.cssText)n.removeAttribute('style');}};layout();
  }
- function clear(a,msg='',state=''){progress(a,false);if(a.pending&&a.input.matches('.CodeMirror'))cmCmd(a.input,'forget',a.pending.id);a.pending=null;a.ticket=null;paint(a,msg,[],state);}
+ function clear(a,msg='',state=''){progress(a,false);a.pending?.job?.cancel();if(a.pending&&a.input.matches('.CodeMirror'))cmCmd(a.input,'forget',a.pending.id);a.pending=null;a.ticket=null;paint(a,msg,[],state);}
  async function send(a,type,extra={}){return api({type:'nodeimage:'+type,account:a.pending?.account||account(),...extra});}
  function insert(a,p,here=false){
    progress(a,false);
@@ -101,8 +113,35 @@ export function nodeImageEditors(doc,{EditorObserver=doc.defaultView.MutationObs
    if(a.input.tagName==='TEXTAREA'){ok=here||p.rev===a.rev&&p.original===a.input.value;
      if(ok){const n=a.input;n.setRangeText(a.root.matches('.message-input')?p.url:'![]('+p.url+')',here?n.selectionStart:p.start,here?n.selectionEnd:p.end,'end');n.dispatchEvent(new w.Event('input',{bubbles:true}));n.focus();}}
    else ok=cmCmd(a.input,here?'here':'insert',p.id,p.url);
-   if(ok)return clear(a,'图片已插入');
-   paint(a,'图片已就绪',[['插入到光标处',()=>insert(a,p,true)],['取消',()=>clear(a)]]);
+   if(ok)return clear(a,p.partial?'已插入部分图片，请核对图床历史。':'图片已插入',p.partial?'failed':'');
+   if(p.helper&&(here||!cmCmd(a.input,'current',p.id)))return clear(a,'未能插入图片，请先核对图床历史。','failed');
+   paint(a,p.partial?'部分图片已就绪，请核对图床历史。':'图片已就绪',[['插入到光标处',()=>insert(a,p,true)],['取消',()=>clear(a)]]);
+ }
+ async function uploadMessageImages(a,files){
+   const images=files.filter(file=>file?.type.startsWith('image/'));
+   if(!images.length||a.pending||a.generated?.busy||helperUploads.busy(a.input))return;
+   const p={id:crypto.randomUUID(),ctx:context(a),helper:a.button,dialog:a.input.closest('dialog')};
+   a.pending=p;
+   if(!tagUserId(account())||!valid(a,p)||!cmCmd(a.input,'remember',p.id))return clear(a,'当前编辑器尚未就绪，请重新选择。','failed');
+   const urls=[];
+   try{
+     progress(a,true);
+     for(const file of images){
+       if(!valid(a,p)||helperImageState(a.root)!=='ready')throw Error('helper');
+       paint(a,images.length>1?'图片上传中… '+(urls.length+1)+'/'+images.length:'图片上传中…',[],'uploading');
+       p.job=helperUploads.start(a.input,file,{id:p.id,original:true,insert:false,valid:()=>valid(a,p),command:op=>cmCmd(a.input,op,p.id)});
+       const result=await p.job.promise;
+       urls.push(result.url);
+     }
+   }catch(error){
+     if(a.pending!==p)return;
+     if(!valid(a,p))return clear(a);
+     if(!urls.length)return clear(a,error.message==='helper-failed'&&a.status.classList.contains('error')?'':'未能插入图片，请先核对图床历史。','failed');
+     p.partial=true;
+   }
+   if(a.pending!==p)return;
+   p.url=urls;
+   insert(a,p);
  }
  function auth(a,p){
    const privateMessage=a.root.matches('.message-input');
@@ -186,14 +225,14 @@ export function nodeImageEditors(doc,{EditorObserver=doc.defaultView.MutationObs
  }
  async function uploadGenerated(p,file,available=()=>true){
    if(!generatedValid(p)||p.busy||!available())throw Error('expired');
-   if(!(p.assetOnly?['image/png','image/gif'].includes(file?.type):file?.type==='image/png')||!file.size||file.size>8388608)throw Error('file');
+   if(!['image/png','image/gif'].includes(file?.type)||!file.size||file.size>8388608)throw Error('file');
    p.available=available;
    p.busy=true;
    try{
      if(p.helper){
        const a=generatedEntry(p),state=helperImageState(a.root);
        if(state!=='ready')throw Error(state==='helper-authorization'?state:'helper-pending');
-       p.helperJob=helperUploads.start(a.input,file,{id:p.id,valid:()=>generatedValid(p),insert:!p.assetOnly,command:(op,url)=>cmCmd(a.input,op,p.id,op==='helper-drop'&&p.assetOnly?{bytes:url,mime:file.type}:url)});
+       p.helperJob=helperUploads.start(a.input,file,{id:p.id,valid:()=>generatedValid(p),insert:!p.assetOnly,command:(op,url)=>cmCmd(a.input,op,p.id,op==='helper-drop'&&(p.assetOnly||file.type==='image/gif')?{bytes:url,mime:file.type}:url)});
        const result=await p.helperJob.promise;releaseGenerated(p);return result;
      }
      if(await generatedStatus(p)!=='ready')throw Error('auth');
@@ -214,7 +253,17 @@ export function nodeImageEditors(doc,{EditorObserver=doc.defaultView.MutationObs
      throw e;
    }finally{const a=generatedEntry(p);if(a)progress(a,false);p.busy=false;}
  }
- function release(a,preserveMessage=false){releaseGenerated(a.generated);progress(a,false);a.helperObserver?.disconnect();const slot=statusRows.get(a.root)?.slot;if(slot?.parentNode===a.bar)parkStatus(a.root,slot);a.aborter.abort();a.button?.removeAttribute('data-flow-ni-picker');a.input.removeAttribute('data-flow-ni-input');if(!preserveMessage)a.message.remove();a.bar.remove();entries.delete(a.root);a.pending=null;a.generated=null;}
+ function release(a,preserveMessage=false){
+   releaseGenerated(a.generated);progress(a,false);a.helperObserver?.disconnect();
+   if(a.status){
+     a.pending?.job?.cancel();w.clearTimeout(a.notice);a.status.hidden=false;
+     if(a.pending)cmCmd(a.input,'forget',a.pending.id);
+   }
+   const slot=statusRows.get(a.root)?.slot;if(slot?.parentNode===a.bar)parkStatus(a.root,slot);
+   a.aborter.abort();a.button?.removeAttribute('data-flow-ni-picker');a.input.removeAttribute('data-flow-ni-input');
+   if(!preserveMessage||a.status)a.message.remove();
+   a.bar.remove();entries.delete(a.root);a.pending=null;a.generated=null;
+ }
  function mount(root,input,h){
    if(h)statusRows.get(root)?.slot.querySelector('.flow-ni-message')?.remove();
    const bar=el('div','flow-ni-strip'),pick=el('button','flow-ni-pick'),message=statusRows.get(root)?.slot.querySelector('.flow-ni-message')||el('span','flow-ni-message'),actions=el('span','flow-ni-actions'),file=el('input','');
@@ -228,20 +277,61 @@ export function nodeImageEditors(doc,{EditorObserver=doc.defaultView.MutationObs
    const slot=statusRow(root);if(h)statusRows.get(root).helper={input,button:h.btn};if(!h)slot.append(message);bar.append(slot);
    if(h){
      const status=root.querySelector('#nodeimage-status');
-     const feedback=()=>progress(a,!!status?.isConnected&&!status.classList.contains('error')&&/上传中|正在上传|uploading/i.test(status.textContent));
+     if(root.matches('.message-input')&&status&&!status.hidden&&cmCmd(input,'helper-bind',crypto.randomUUID())){
+       a.status=status;slot.append(message);file.multiple=true;file.accept='image/*';
+     }
+     const feedback=()=>{
+       if(a.pending?.helper)return;
+       if(a.status&&transientStatus(status)&&!a.generated?.busy){
+         if(!message.textContent)status.hidden=true;
+         return;
+       }
+       if(a.status&&!message.textContent)status.hidden=false;
+       progress(a,!!status?.isConnected&&!status.classList.contains('error')&&/上传中|正在上传|uploading/i.test(status.textContent));
+     };
      if(status){a.helperObserver=new w.MutationObserver(feedback);a.helperObserver.observe(status,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['class']});feedback();}
    }
    on(bar,'mousedown',e=>{if(e.target.closest('.flow-ni-pick'))e.preventDefault();});
-   on(bar,'click',e=>{if(!trusted(e)||a.pending||helperUploads.busy(input)||e.target===file||e.composedPath().includes(actions))return;
+   function readyForFiles(){
+     if(a.pending||a.generated?.busy)return false;
+     if(helperUploads.busy(input)){
+       paint(a,'上次上传结果未确认，请先核对图床历史。');
+       return false;
+     }
+     const state=helperImageState(root);
+     if(state==='helper-authorization'){root.querySelector('.nodeimage-login-btn')?.click();return false;}
+     return state==='ready';
+   }
+   on(bar,'click',e=>{if(!trusted(e)||a.pending||e.target===file||e.composedPath().includes(actions))return;
+     if(a.status){
+       if(readyForFiles()){a.picking=context(a);file.click();}
+       return;
+     }
+     if(helperUploads.busy(input))return;
      const handler=helper(root,input);if(handler?.btn){handler.btn.click();return;}if(!handler&&!externalOnly())file.click();
    });
-   on(file,'change',e=>{if(!trusted(e))return;const f=file.files[0];file.value='';begin(a,f);});
+   on(file,'cancel',()=>{a.picking=null;});
+   on(file,'change',e=>{
+     if(!trusted(e))return;
+     const files=Array.from(file.files);file.value='';
+     if(!a.status)return begin(a,files[0]);
+     const picking=a.picking;a.picking=null;
+     if(picking===context(a)&&readyForFiles())void uploadMessageImages(a,files);
+   });
    on(input,'input',()=>{a.rev++;});
    // Ancestor capture precedes native CodeMirror drop and document-bubble helper paste.
    for(const type of ['paste','dragover','drop'])on(root,type,e=>{
      if(!trusted(e)||e.defaultPrevented||(!input.contains(e.target)&&!bar.contains(e.target)))return;
      const h=helper(root,input);const dt=type==='paste'?e.clipboardData:e.dataTransfer;
      if(!dt||!Array.from(dt.items||[]).some(i=>i.kind==='file'&&(i.type.startsWith('image/')||type==='dragover'&&!i.type)))return;
+     if(a.status){
+       e.preventDefault();e.stopImmediatePropagation();
+       if(type==='dragover'){dt.dropEffect='copy';return;}
+       if(!readyForFiles())return;
+       const files=Array.from(dt.files||[]);
+       void uploadMessageImages(a,files.length?files:Array.from(dt.items).filter(i=>i.kind==='file').map(i=>i.getAsFile()));
+       return;
+     }
      if(helperUploads.busy(input)){e.preventDefault();e.stopImmediatePropagation();return;}
      if(h||externalOnly()){
        if(h?.btn&&bar.contains(e.target)&&type!=='paste'){e.preventDefault();e.stopImmediatePropagation();if(type==='drop')input.dispatchEvent(new w.DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:dt}));}
@@ -264,7 +354,7 @@ export function nodeImageEditors(doc,{EditorObserver=doc.defaultView.MutationObs
      const input=inputs[0],h=helper(root,input),a=entries.get(root);
      if(h?.unknown||(!h&&externalOnly())||!tagUserId(account()))continue;
      keep.add(root);
-     if(a?.input===input&&a.button===h?.btn&&a.bar.isConnected){if(!h&&slot&&a.message.parentNode!==slot)slot.append(a.message);if(a.pending&&!valid(a,a.pending))clear(a);a.progress?.update();continue;}
+     if(a?.input===input&&a.button===h?.btn&&a.bar.isConnected&&(!a.status||root.contains(a.status))){if(!h&&slot&&a.message.parentNode!==slot)slot.append(a.message);if(a.pending&&!valid(a,a.pending))clear(a);a.progress?.update();continue;}
      if(a)release(a);mount(root,input,h);
    }
    for(const [root,a] of entries)if(!keep.has(root))release(a,keepStatus.has(root)&&a.input.isConnected&&!editable(a.input)&&!a.pending&&!a.generated);

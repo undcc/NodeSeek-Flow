@@ -38,10 +38,10 @@ export function fullBackupStore({storage,configuration,bodies,journal,search,arc
  function run(task){return configuration.run(async()=>{try{await recover();}catch{throw Error('上次恢复尚未完成，请打开备份对应的 NodeSeek 页面后重试，勿清除扩展数据');}return task();});}
  async function requireGeneration(message){const saved=await storage.get(BACKUP_GENERATION_KEY);if((message.backupGeneration||'')!==(saved[BACKUP_GENERATION_KEY]||''))throw Object.assign(Error('数据已恢复，请刷新当前页面后再编辑'),{code:'backup_generation_stale'});}
  async function exportFile(){
-  const raw=await storage.get(null),config=await configurationSnapshot(storage),data=await backupPersonalSnapshot(raw,bodies,archives),library=data.searchRecords.data,sites=await search.read(undefined,{allowEmpty:Object.keys(library.origins).length>0});
+  const raw=await storage.get(null),at=now(),config=await configurationSnapshot(storage),data=await backupPersonalSnapshot(raw,bodies,archives,at.getTime()),library=data.searchRecords.data,sites=await search.read(undefined,{allowEmpty:Object.keys(library.origins).length>0});
   const histories=Object.fromEntries(Object.entries(sites).map(([o,s])=>[o,s.records]));
   for(const origin of Object.keys(library.origins))histories[origin]=searchRecordsProjection(library,origin).map(({query,scope,category})=>({query,scope,category}));
-  return backupFile(config,data,histories,[raw.nse,...(raw[BACKUP_LEGACY_KEY]||[])],now(),version());
+  return backupFile(config,data,histories,[raw.nse,...(raw[BACKUP_LEGACY_KEY]||[])],at,version());
  }
  async function restore(file,id,request){
   const plan=backupDecode(file);
@@ -56,8 +56,8 @@ export function fullBackupStore({storage,configuration,bodies,journal,search,arc
   const sites=requested.length?await search.read(localOrigins?undefined:requested,{allowEmpty:!!localOrigins}):{};
   for(const origin of requested)if(!sites[origin]&&!Object.hasOwn(localOrigins||{},origin))throw Error('请先打开 '+origin+' 页面，再导入旧搜索历史');
   const origins=requested.filter(o=>sites[o]);
-  const target={...configurationRevisions(plan.configuration,raw),...backupPersonalPatch(plan.data,raw,now().getTime()),[BACKUP_LEGACY_KEY]:plan.legacy,[BACKUP_GENERATION_KEY]:uuid()};
-  if(target.nseAppearance.settings.showBrowsingStats===false||(await readAppearance(storage)).showBrowsingStats===false)Object.assign(target,await browsingTimeClearPatch(storage,()=>now().getTime(),uuid));
+  const target={...configurationRevisions(plan.configuration,raw),...backupPersonalPatch(plan.data,raw,now().getTime(),uuid),[BACKUP_LEGACY_KEY]:plan.legacy,[BACKUP_GENERATION_KEY]:uuid()};
+  if(target.nseAppearance.settings.showBrowsingStats===false||(!plan.data.browsingTime&&(await readAppearance(storage)).showBrowsingStats===false))Object.assign(target,await browsingTimeClearPatch(storage,()=>now().getTime(),uuid));
   if(!plan.data.searchRecords&&Object.keys(plan.search).length)target[SEARCH_RECORDS_KEY]=searchRecordsOldBackup(raw[SEARCH_RECORDS_KEY],plan.search,uuid);
   const keys=[...new Set([...Object.keys(target),CONFIGURATION_RECEIPT,...Object.keys(raw).filter(backupPersonalKey)])];
   const before=Object.fromEntries(keys.filter(k=>Object.hasOwn(raw,k)).map(k=>[k,raw[k]]));

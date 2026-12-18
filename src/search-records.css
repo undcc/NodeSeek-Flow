@@ -45,7 +45,7 @@ html:is([data-theme=dark],[data-flow-style=dark]) .shr{--shr-danger:#efb0bc;--sh
 .shr .shr-hover-delete{position:absolute;top:-8px;right:-7px;z-index:2;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;min-width:24px;min-height:24px;padding:0;margin:0;border:0;border-radius:50%;background:transparent;color:var(--muted);box-shadow:none;opacity:0;pointer-events:none;transition:opacity 120ms,color 120ms}
 .shr .shr-hover-delete::before{content:"";position:absolute;inset:3px;border:1px solid var(--line);border-radius:50%;background:var(--surface);box-shadow:0 1px 3px rgb(0 0 0 / 6%)}
 .shr .shr-hover-delete svg{position:relative;width:10px;height:10px;stroke-width:1.8;pointer-events:none}
-.shr .shr-chip:is(:hover,:focus-within) .shr-hover-delete{opacity:1;pointer-events:auto}
+.shr .shr-chip:is(:hover,:has(:focus-visible)) .shr-hover-delete{opacity:1;pointer-events:auto}
 .shr .shr-hover-delete:hover{color:var(--shr-danger)}.shr .shr-hover-delete:hover::before{background:var(--shr-clear-bg);border-color:var(--shr-clear-line)}
 @media(max-width:600px),(pointer:coarse){.shr .shr-hover-delete{opacity:1;pointer-events:auto;top:0;right:0;width:44px;height:44px}.shr .shr-hover-delete::before{inset:12px}.shr .shr-chip:has(.shr-hover-delete){padding-right:44px}.shr .shr-clear,.shr .shr-text[data-hr-manage]{min-height:44px;min-width:44px}}
 @media(prefers-reduced-motion:reduce){.shr .shr-hover-delete{transition:none}}

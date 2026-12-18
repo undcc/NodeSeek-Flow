@@ -13,7 +13,7 @@ await checkVersions(root);
 await checkReleaseNotes();
 await checkConfiguration();
 const browsingBundle='const {appearanceBrowsingTime}='+await bundleLocal(new URL('appearance-browsing-time.mjs',src))+';';
-const browsingWorkerBundle='const {browsingTimeService,browsingTimeClearPatch,browsingTimeKey:BROWSING_TIME_KEY}='+await bundleLocal(new URL('browsing-time-store.mjs',src))+';';
+const browsingWorkerBundle='const {browsingTimeService,browsingTimeClearPatch,browsingTimeBackup,browsingTimeKey:BROWSING_TIME_KEY}='+await bundleLocal(new URL('browsing-time-store.mjs',src))+';';
 const searchHighlightsBundle='const {appearanceSearchHighlights}='+await bundleLocal(new URL('appearance-search-highlights.mjs',src))+';';
 const searchSettingsBundle='const {searchHighlightSettings}='+await bundleLocal(new URL('search-highlight-settings.mjs',src))+';';
 const commentPreviewBundle='const flowCommentTerminal={terminalMeasureFilter};const {commentLinkPreview}='+await bundleLocal(new URL('appearance-comment-link-preview.mjs',src),{externals:{'terminal-measure.mjs':'flowCommentTerminal'}})+';';

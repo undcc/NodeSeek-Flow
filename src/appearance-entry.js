@@ -49,7 +49,7 @@ if (flowClaimed) {
   let affiliateState=AFFILIATE_DEFAULTS,affiliateLoaded=false,affiliateRequest=0;
   function syncAffiliate(){if(flowFrame&&!previewInitialized)apply();else externalLinks.sync({active:!!(authoritative&&settings),direct:!!settings?.directExternalLinks,affiliate:affiliateLoaded?affiliateState:AFFILIATE_DEFAULTS});}
   async function loadAffiliate(){const token=++affiliateRequest;try{const saved=await chrome.storage.local.get(AFFILIATE_SETTINGS_KEY);if(token!==affiliateRequest||previewDisposed||suspended)return;affiliateState=affiliateSettings(saved[AFFILIATE_SETTINGS_KEY]);affiliateLoaded=true;syncAffiliate();}catch{if(token===affiliateRequest&&!previewDisposed&&!suspended){affiliateLoaded=false;affiliateState=AFFILIATE_DEFAULTS;syncAffiliate();}}}
-  const earlyTitle=appearanceEarlyTitle(document,{topLevel:flowTop});
+  const earlyTitle=appearanceEarlyTitle(document,{topLevel:flowTop,preview:flowFrame});
   const pmArchive=messageArchiveClient(document,{api,accountOf:userTagsAccount,highlight:()=>settings,report:showStatus,refresh:()=>pmContacts.refreshArchive()});
   const pmContacts = messageContacts(document, {accountOf:userTagsAccount, api, archive:pmArchive,tagsFor:(uid,owner)=>tags.labelsFor(uid,owner), report:showStatus});
   function syncLevels(){levels.sync(authoritative&&settings.showUserLevels,{list:settings.showUserLevelsInList,post:settings.showUserLevelsInPost,comments:settings.showUserLevelsInComments,profile:settings.showUserLevelsInProfile,messages:settings.showUserLevelsInMessages},settings.userLevelDisplay);}
@@ -80,7 +80,9 @@ if (flowClaimed) {
       &&previewPostURL(location.href,location.origin)?location.href:null});
     if(m?.type==='affiliate:resolve-context')reply({url:externalLinks.resolveContext(m.nonce,m.linkUrl)});
     if(m?.type==='affiliate:menu-error')showStatus(m.text||'链接已变化，请重新右键选择');
-    if(flowTop&&m?.type==='affiliate:confirm-preview')reply({confirmed:!!(authoritative&&settings&&preview.ownsPostDocument(m.href))});
+    if(m?.type==='early-title:describe-preview')reply({href:flowFrame&&authoritative&&settings&&isFlowPreviewFrame(document)
+      &&earlyTitlePage(document)?.id===m.id?location.href:null});
+    if(flowTop&&(m?.type==='affiliate:confirm-preview'||m?.type==='early-title:confirm-preview'))reply({confirmed:!!(authoritative&&settings&&preview.ownsPostDocument(m.href))});
   });
   if (flowTop) chrome.runtime.onMessage?.addListener((message, sender, respond) => {
     if (message?.type !== 'user-tags:confirm-preview' || sender.id !== chrome.runtime.id) return;

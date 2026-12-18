@@ -21,7 +21,11 @@
     status('正在插入 NodeSeek 编辑器…');const result=await api({type:'nq:result',id:task.id,text:m.text});stop(result.inserted?'已导入，可返回编辑器预览。':'未覆盖正文，请返回编辑器查看提示。');return;
    }
    if(m.kind==='error'){const message=String(m.message||'报告导出未完成。').slice(0,140);await api({type:'nq:failed',id:task.id,message});stop(message);}
-  }catch{stop('导入已停止，正文未改动。');void api({type:'nq:failed',id:task.id}).catch(()=>{});}
+  }catch(error){
+   const message=error?.message==='报告导出格式不匹配，正文未改动。'?'报告导出格式不匹配，':undefined;
+   stop(message?error.message:'导入已停止，正文未改动。');
+   void api({type:'nq:failed',id:task.id,message}).catch(()=>{});
+  }
  });
  chrome.runtime.onMessage.addListener((m,s,reply)=>{
   if(s.id!==chrome.runtime.id)return;

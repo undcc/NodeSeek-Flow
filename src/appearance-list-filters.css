@@ -164,8 +164,8 @@ html[data-flow-style] [data-flow-lf-hidden],html[data-flow-style] [data-flow-lf-
 html[data-flow-style] [data-flow-lf-carousel-skipping] .topic-carousel-item{animation:none!important;transition:none!important;transform:none!important;opacity:1!important}
 html[data-flow-style] #nsk-head .flow-lf-header{padding:0;list-style:none;align-self:center}
 html[data-flow-style] .flow-lf-launcher{border:0;background:transparent;box-shadow:none;cursor:pointer;font-family:var(--flow-font-sans);margin:0}
-html[data-flow-style] .flow-lf-row-block{border:0;background:transparent;box-shadow:none;padding:0 5px;min-width:36px;min-height:26px;font:400 var(--flow-type-12)/1.5 var(--flow-font-sans);color:var(--flow-muted);border-radius:4px;visibility:hidden;cursor:pointer}
-html[data-flow-style] .post-list-item:hover .flow-lf-row-block,html[data-flow-style] .post-list-item:focus-within .flow-lf-row-block{visibility:visible}
+html[data-flow-style] .flow-lf-row-block{border:0;background:transparent;box-shadow:none;padding:0 5px;min-width:36px;min-height:26px;font:400 var(--flow-type-12)/1.5 var(--flow-font-sans);color:var(--flow-muted);border-radius:4px;opacity:0;pointer-events:none;cursor:pointer}
+html[data-flow-style] .post-list-item:is(:hover,:has(:focus-visible)) .flow-lf-row-block{opacity:1;pointer-events:auto}
 html[data-flow-style] .flow-lf-row-block:hover{color:var(--flow-lf-danger);background:var(--flow-lf-danger-soft)}
 :root{--flow-lf-reveal-bg:#f5f6f8;--flow-lf-reveal-muted:#607086}
 :root[data-flow-style=dark]{--flow-lf-reveal-bg:#2b323b;--flow-lf-reveal-muted:#9caab8}
@@ -204,7 +204,7 @@ html[data-flow-style] .selector>.flow-lf-library{padding:20px 24px 24px}
 .flow-lf-library .flow-lf-remove:is(:hover,:focus-visible):not(:disabled){background:color-mix(in srgb,var(--flow-lf-danger) 12%,var(--flow-surface));border-color:var(--flow-lf-danger)}
 .flow-lf-panel button:disabled,.flow-lf-library button:disabled{cursor:wait;opacity:.6}
 .flow-lf-panel :is(button,input,select):focus-visible,.flow-lf-library :is(button,a,input):focus-visible,.flow-lf-launcher:focus-visible,.flow-lf-row-block:focus-visible,.flow-lf-detail:focus-visible{outline:1px solid var(--flow-muted);outline-offset:-1px}
-@media(max-width:600px),(pointer:coarse){.flow-lf-launcher,.flow-lf-switch,.flow-lf-icon,.flow-lf-text,.flow-lf-remove,.flow-lf-primary{min-height:44px}.flow-lf-icon{width:44px}.flow-lf-panel input:not([type=checkbox]),.flow-lf-panel select{min-height:44px}html[data-flow-style] .flow-lf-row-block{visibility:visible;min-width:44px;min-height:44px}html[data-flow-style] .nsk-post .comment-menu>.flow-lf-detail{min-height:44px}}
+@media(max-width:600px),(pointer:coarse){.flow-lf-launcher,.flow-lf-switch,.flow-lf-icon,.flow-lf-text,.flow-lf-remove,.flow-lf-primary{min-height:44px}.flow-lf-icon{width:44px}.flow-lf-panel input:not([type=checkbox]),.flow-lf-panel select{min-height:44px}html[data-flow-style] .flow-lf-row-block{opacity:1;pointer-events:auto;min-width:44px;min-height:44px}html[data-flow-style] .nsk-post .comment-menu>.flow-lf-detail{min-height:44px}}
 @media(max-width:600px){.flow-lf-panel{max-height:calc(100dvh - 24px);width:calc(100vw - 24px)}.flow-lf-rule{gap:8px;align-items:flex-start}.flow-lf-library-row{flex-wrap:wrap;gap:9px;padding-block:16px}.flow-lf-library-row>div:first-child{flex-basis:100%}.flow-lf-library-row .flow-lf-row-actions{margin-left:auto}html[data-flow-style] .selector>.flow-lf-library{padding:16px}}
 
 /* Match the existing profile tab rail and reserve a full content row. */

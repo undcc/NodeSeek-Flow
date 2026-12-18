@@ -1,6 +1,74 @@
 export const RELEASE_NOTES = [
   {
+    "version": "1.0.5",
+    "date": "2026-12-18",
+    "announce": true,
+    "noticeItems": [
+      {
+        "title": "剩余价值计算卡片新增多种样式",
+        "detail": ""
+      },
+      {
+        "title": "修复一些问题",
+        "detail": ""
+      }
+    ],
+    "items": [
+      {
+        "group": "新增功能",
+        "title": "剩余价值计算卡片",
+        "detail": "样式从 4 款增至 10 款，支持预览、保存和插入 GIF 或 PNG。"
+      },
+      {
+        "group": "新增功能",
+        "title": "早期标题",
+        "detail": "标题有变动时，可在帖子预览中查看最早收录的标题和时间。"
+      },
+      {
+        "group": "新增功能",
+        "title": "浏览时长备份",
+        "detail": "按账号备份和恢复今日、昨日的浏览时长，不重复累加。"
+      },
+      {
+        "group": "问题修复",
+        "title": "修复关闭预览后「屏蔽」等悬停按钮不消失的问题",
+        "detail": ""
+      },
+      {
+        "group": "问题修复",
+        "title": "回复、引用、导入报告或插入卡片后可直接输入",
+        "detail": ""
+      },
+      {
+        "group": "问题修复",
+        "title": "修复回复后置顶和热门评论消失的问题",
+        "detail": ""
+      },
+      {
+        "group": "问题修复",
+        "title": "修复重开私信后 NodeImage 图片插错位置的问题",
+        "detail": ""
+      },
+      {
+        "group": "问题修复",
+        "title": "NQ 导入兼容新版四栏纯文本和旧版图文报告",
+        "detail": ""
+      },
+      {
+        "group": "问题修复",
+        "title": "修复右键保留 AFF 打开链接时误报过期的问题",
+        "detail": ""
+      },
+      {
+        "group": "问题修复",
+        "title": "修复连续恢复备份时第二次导入窗口意外关闭的问题",
+        "detail": ""
+      }
+    ]
+  },
+  {
     "version": "1.0.4",
+    "date": "2026-12-16",
     "announce": false,
     "items": [
       {
@@ -19,6 +87,7 @@ export const RELEASE_NOTES = [
   },
   {
     "version": "1.0.3",
+    "date": "2026-12-14",
     "announce": true,
     "noticeItems": [
       {
@@ -88,6 +157,7 @@ export const RELEASE_NOTES = [
   },
   {
     "version": "1.0.2",
+    "date": "2026-12-11",
     "announce": true,
     "noticeItems": [
       {
@@ -167,6 +237,7 @@ export const RELEASE_NOTES = [
   },
   {
     "version": "1.0.1",
+    "date": "2026-12-06",
     "announce": false,
     "items": [
       {
@@ -177,6 +248,7 @@ export const RELEASE_NOTES = [
   },
   {
     "version": "1.0.0",
+    "date": "2026-12-03",
     "announce": true,
     "noticeItems": [
       {

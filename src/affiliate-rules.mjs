@@ -1,6 +1,5 @@
-
 // Exact mappings retain opaque destinations; never guess other codes.
-export const AFFILIATE_RULESET_VERSION = "2026-11-12.1";
+export const AFFILIATE_RULESET_VERSION = "2026-12-17.1";
 export const AFFILIATE_RULES = [
   {
     "id": "aff-001",
@@ -1401,5 +1400,15 @@ export const AFFILIATE_RULES = [
     "keys": [
       "aff"
     ]
+  },
+  {
+    "id": "aff-129",
+    "merchant": "Nuyek",
+    "host": "nuyek.com",
+    "action": "query",
+    "keys": [
+      "aff"
+    ],
+    "pattern": "^/shop/cart/add/[0-9]+$"
   }
 ];

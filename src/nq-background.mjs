@@ -62,7 +62,7 @@ export function nqBackground(chrome,{scope,access=null,now=()=>Date.now(),checkI
    if(m.step==='provider'&&!j.url.startsWith('https://nodequality.com/'))throw Error('该报告无需提交主机商。');
    if(!['provider','export'].includes(m.step)||m.step==='provider'&&(j.submitted||j.exported)||m.step==='export'&&j.exported)throw Error('该步骤已执行，请勿重复提交。');
    if(m.step==='provider')j.submitted=true;else j.exported=true;
-   await write(jobs);await send(j,{type:'nq:progress',message:m.step==='provider'?'正在向 NQ 提交主机商「其他」…':(j.url.startsWith('https://tcpquality.ibsgss.uk/')?'正在读取 TQ 官方格式…':'NQ 正在生成官方格式和报告图片…')});return {allowed:true};
+   await write(jobs);await send(j,{type:'nq:progress',message:m.step==='provider'?'正在向 NQ 提交主机商「其他」…':(j.url.startsWith('https://tcpquality.ibsgss.uk/')?'正在读取 TQ 官方格式…':'NQ 正在生成官方格式…')});return {allowed:true};
   }
   if(m.type==='nq:result'){
    if(!j.exported||!nqOfficialText(m.text,j.url))throw Error('报告导出格式不匹配，正文未改动。');
